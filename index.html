@@ -32189,8 +32189,15 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
     return 'Equipe GSO';
   }
 
+  /* ---------- variantes com etiqueta própria ---------- */
+  // Existem no estoque como item separado (ex.: "(Astro) Palco") e aparecem no Pedido.
+  // Receita, custo e preço de tabela são os do produto base; a baixa no estoque casa pela etiqueta "(Astro)".
+  var VARIANTES_PEDIDO = { '(Astro) Palco': { base: 'Palco', aromas: ['Neutro', 'Tutti Frutti'] } };
+  function produtoBase(nome) { return VARIANTES_PEDIDO[nome] ? VARIANTES_PEDIDO[nome].base : nome; }
+
   /* ---------- aromas (configurável por produto) ---------- */
   function aromaCfgDefault(nome) {
+    if (VARIANTES_PEDIDO[nome]) return { usa: true, lista: VARIANTES_PEDIDO[nome].aromas.slice(), novo: false };
     if (nome === 'Palco' || nome === 'DJs and Clubs') return { usa: true, lista: ['Neutro', 'Tropical', 'Tutti Frutti'], novo: false };
     if (nome === 'Haze') return { usa: true, lista: ['Neutro'], novo: true };
     return { usa: false, lista: ['Neutro'], novo: false };
@@ -32336,7 +32343,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   }
   function materiais() { return Object.assign({}, MATERIAIS_DEF, store.materiais || {}); }
   function receitaDe(nome) {
-    var k = normNome(nome);
+    var k = normNome(produtoBase(nome));
     var base = RECEITAS_DEF[k] || {};
     var ov = (store.receitas || {})[k] || {};
     var r = {};
@@ -32384,6 +32391,8 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   // auto=true ignora tudo que foi digitado à mão (valores "fixos") e devolve o custo 100% automático:
   // líquido pela receita das matérias-primas + embalagem pelos materiais gerais.
   function custoInfo(k, auto) {
+    var kp = k.split('|');
+    if (VARIANTES_PEDIDO[kp[0]] && !store.custos[k]) k = produtoBase(kp[0]) + '|' + (kp[1] || '');
     var c = auto ? {} : (store.custos[k] || {});
     var parts = k.split('|');
     var nome = parts[0], tam = parts[1] || '';
@@ -32656,10 +32665,21 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   function nomesUnicos() { var s = {}; prodRows().forEach(function (r) { s[r.produto] = 1; }); return Object.keys(s); }
   function rowDe(nome, tam) { var rs = prodRows(); for (var i = 0; i < rs.length; i++) if (rs[i].produto === nome && rs[i].tamanho === tam) return rs[i]; return null; }
 
+  // Lista do Pedido: produtos do catálogo + variantes (logo depois do produto base).
+  function nomesPedido() {
+    var out = [];
+    nomesUnicos().forEach(function (n) {
+      out.push(n);
+      Object.keys(VARIANTES_PEDIDO).forEach(function (v) { if (VARIANTES_PEDIDO[v].base === n) out.push(v); });
+    });
+    return out;
+  }
+
   function embOpcoes(nome) {
     var ops = [];
+    var base = produtoBase(nome);
     prodRows().forEach(function (r) {
-      if (r.produto !== nome) return;
+      if (r.produto !== base) return;
       var L = litrosDe(r.tamanho);
       if (L > 0) {
         ops.push({ label: 'Unidade ' + r.tamanho, tamanho: r.tamanho, formato: 'UN', fator: 1 });
@@ -32669,7 +32689,8 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
     return ops;
   }
   function precoEntradaPara(nome, tamanho, formato, tipoCliente) {
-    var k = keyOf(nome, tamanho); var pr = precos(k, rowDe(nome, tamanho));
+    var base = produtoBase(nome);
+    var k = keyOf(base, tamanho); var pr = precos(k, rowDe(base, tamanho));
     if (formato === 'CX') return pr.caixa != null ? pr.caixa : (pr.vigente != null ? round2(pr.vigente * fatorCaixa(tamanho)) : null);
     if (tipoCliente === 'Revendedor (Lojista)' && pr.revendedor != null) return pr.revendedor;
     if (tipoCliente === 'Revendedor (10%)' && pr.revendedor10 != null) return pr.revendedor10;
@@ -32806,8 +32827,8 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   }
   function renderPedido() {
     var el = $('#gc-pedido'); if (!el) return;
-    var f = el.dataset.built ? fields() : { produto: nomesUnicos()[0] || '', embIdx: 0, aroma: 'Neutro', qtd: 1, tipo: 'Consumidor final', pag: 'Pix', taxaFin: false, fiscalPct: '', frete: 'A combinar', freteV: '', freteTransp: '', freteCotacao: '', fretePagador: 'Cliente', desc: '', cliente: '', vend: usuarioAtual(), obs: '' };
-    var nomes = nomesUnicos();
+    var f = el.dataset.built ? fields() : { produto: nomesPedido()[0] || '', embIdx: 0, aroma: 'Neutro', qtd: 1, tipo: 'Consumidor final', pag: 'Pix', taxaFin: false, fiscalPct: '', frete: 'A combinar', freteV: '', freteTransp: '', freteCotacao: '', fretePagador: 'Cliente', desc: '', cliente: '', vend: usuarioAtual(), obs: '' };
+    var nomes = nomesPedido();
     if (nomes.indexOf(f.produto) < 0) f.produto = nomes[0] || '';
     var embs = embOpcoes(f.produto); if (f.embIdx >= embs.length) f.embIdx = 0;
     var ac = aromaCfg(f.produto);
