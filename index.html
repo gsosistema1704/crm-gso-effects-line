@@ -21764,7 +21764,9 @@ function setRecadoVisibilidade(v) {
   document.querySelectorAll('#rec-visibilidade-row .intel-chip').forEach(el => el.classList.toggle('on', el.dataset.vis === v));
 }
 
-const RECADO_CORES = ['Amarelo', 'Rosa', 'Azul', 'Verde', 'Laranja'];
+// As 5 primeiras são pastéis (usadas também na cor automática). Vermelho e Preto são o destaque
+// máximo e só entram quando alguém escolhe. A posição na lista fica salva no recado: só acrescentar no fim.
+const RECADO_CORES = ['Amarelo', 'Rosa', 'Azul', 'Verde', 'Laranja', 'Vermelho — importância máxima', 'Preto — importância máxima'];
 let recadoCorSelecionada = null;
 let recadoMencaoSelecionada = [];
 
@@ -39876,6 +39878,17 @@ body.theme-dark .fin-pendencia-btn:hover { background: rgba(224,163,62,.28) !imp
 .postit-cor-2 { background: #C9E7FF !important; }
 .postit-cor-3 { background: #D7F5D0 !important; }
 .postit-cor-4 { background: #FFE0C2 !important; }
+.postit-cor-5 { background: #E60000 !important; }
+.postit-cor-6 { background: #000000 !important; }
+.postit.postit-cor-5 .postit-autor, .postit.postit-cor-5 .postit-data, .postit.postit-cor-5 .postit-texto,
+.postit.postit-cor-6 .postit-autor, .postit.postit-cor-6 .postit-data, .postit.postit-cor-6 .postit-texto { color: #FFFFFF !important; }
+.postit.postit-cor-5 .postit-texto, .postit.postit-cor-6 .postit-texto { font-weight: 700; }
+.postit.postit-cor-5 .postit-tag, .postit.postit-cor-5 .postit-mencao-tag,
+.postit.postit-cor-6 .postit-tag, .postit.postit-cor-6 .postit-mencao-tag { background: #FFFFFF !important; color: #111111 !important; }
+.postit.postit-cor-5 .postit-actions button, .postit.postit-cor-6 .postit-actions button { background: #FFFFFF !important; color: #111111 !important; }
+body.theme-dark .postit.postit-cor-6 { border: 2px solid rgba(255,255,255,.6) !important; }
+body.theme-dark .postit-cor-swatch.postit-cor-6:not(.on) { border-color: rgba(255,255,255,.6); }
+.postit-cor-swatch.postit-cor-5.on::after, .postit-cor-swatch.postit-cor-6.on::after { color: #FFFFFF; text-shadow: none; }
 .postit-cor-picker { display: flex; gap: 10px; flex-wrap: wrap; }
 .postit-cor-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; position: relative; transition: transform .12s ease; }
 .postit-cor-swatch.on { border: 3px solid #2F6FE0; box-shadow: 0 0 0 2px var(--card), 0 0 0 5px #2F6FE0; transform: scale(1.18); }
