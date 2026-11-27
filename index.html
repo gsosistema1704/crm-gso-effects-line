@@ -19185,6 +19185,13 @@ function saleSortTime(venda) {
   const time = new Date(venda.data || 0).getTime();
   return Number.isNaN(time) ? 0 : time;
 }
+// Ordem das listas de vendas: pela DATA em que foi vendida (a mais recente em cima), e não pela ordem
+// de lançamento no sistema. No mesmo dia, o número maior fica em cima.
+function compararVendasPorData(a, b) {
+  // Usa o dia como está gravado (AAAA-MM-DD), sem converter fuso, que poderia jogar a venda pro dia anterior.
+  const dia = v => (/^\d{4}-\d{2}-\d{2}/.exec(String(v.data || '')) || [String(dashboardDateKey(v.data) || '')])[0];
+  return dia(b).localeCompare(dia(a)) || (parseInt(b.numeroVenda, 10) || 0) - (parseInt(a.numeroVenda, 10) || 0);
+}
 function ensureSaleNumbers() {
   const used = state.vendas.map(v => parseInt(v.numeroVenda, 10)).filter(n => Number.isFinite(n) && n > 0);
   let next = used.length ? Math.max(...used) + 1 : 1;
@@ -23029,14 +23036,7 @@ function renderVendas() {
   const tipoVendaFiltro = isAdminUser() ? (document.getElementById('filterTipoVenda')?.value || '') : '';
   const nfFiltro = document.getElementById('filterNF')?.value || '';
   const revisarFiltro = Boolean(document.getElementById('filterRevisar')?.checked);
-  // Ordem pelo número da venda (a última lançada em cima). O número não muda ao editar a venda,
-  // então a posição na lista fica estável mesmo depois de alterar valor, produto ou data.
-  let rows = [...vendasVisiveis].sort((a, b) => {
-    // Ordem pelo NÚMERO da venda (a maior em cima); só desempata pela data quando o número é igual/ausente.
-    const diffNum = (parseInt(b.numeroVenda, 10) || 0) - (parseInt(a.numeroVenda, 10) || 0);
-    if (diffNum) return diffNum;
-    return new Date(b.data) - new Date(a.data);
-  });
+  let rows = [...vendasVisiveis].sort(compararVendasPorData);
   if (term) rows = rows.filter(r =>
     (r.cliente || '').toLowerCase().includes(term) ||
     (r.produto || '').toLowerCase().includes(term) ||
@@ -23821,13 +23821,8 @@ function renderVendasLojista() {
   const aromaFiltro = document.getElementById('filterAromaLojista')?.value || '';
   const pagamentoFiltro = document.getElementById('filterPagamentoLojista')?.value || '';
   const vendedorFiltro = document.getElementById('filterVendedorLojista')?.value || '';
-  // Mesma ordem da lista de Vendas: pelo número da venda (a maior em cima).
-  let rows = [...state.vendasLojista].sort((a, b) => {
-    // Ordem pelo NÚMERO da venda (a maior em cima); só desempata pela data quando o número é igual/ausente.
-    const diffNum = (parseInt(b.numeroVenda, 10) || 0) - (parseInt(a.numeroVenda, 10) || 0);
-    if (diffNum) return diffNum;
-    return new Date(b.data) - new Date(a.data);
-  });
+  // Mesma ordem da lista de Vendas: pela data da venda.
+  let rows = [...state.vendasLojista].sort(compararVendasPorData);
   if (term) rows = rows.filter(r =>
     (r.cliente || '').toLowerCase().includes(term) ||
     (r.produto || '').toLowerCase().includes(term) ||
