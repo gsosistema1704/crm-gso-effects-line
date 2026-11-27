@@ -14117,6 +14117,15 @@ body.theme-dark #view-laboratorio .btn-amber { background: rgba(216, 168, 68, .1
           </div>
           <div id="f-caixa-preview"></div>
           <label class="brinde-check" for="f-brinde" title="Sai do estoque normalmente, mas o valor dele não entra no pedido (nem como desconto)"><input type="checkbox" id="f-brinde" onchange="updatePreview()"><span>🎁 <b>Brinde</b> — sai do estoque, não entra no valor do pedido</span></label>
+          <div class="form-row hidden" id="f-garrafa-frasco-row" style="margin-bottom:10px;">
+            <div>
+              <label class="form-label">Qual garrafa sai do estoque?</label>
+              <select class="form-input" id="f-garrafa-frasco" onchange="updatePreview()">
+                <option value="Garrafa 1 Litro">Garrafa 1 Litro</option>
+                <option value="Garrafa 1 Litro GRIPPER">Garrafa 1 Litro GRIPPER</option>
+              </select>
+            </div>
+          </div>
           <div class="estoque-auto" id="f-estoque-auto-wrap">
             <span class="estoque-auto-txt" id="f-estoque-auto"></span>
             <button type="button" class="estoque-auto-trocar" onclick="toggleEstoqueManual()" id="f-estoque-trocar">trocar</button>
@@ -19111,6 +19120,25 @@ function aggregateCatalogSales() {
 // Item vendido só pra lojista: frasco vazio de 1L com tampa. Não tem preço de tabela (o valor cobrado
 // é digitado em cada venda) e não entra no catálogo de produtos/consumidor final.
 const FRASCO_TAMPA = 'Frasco 1L / Tampa';
+const FRASCO_GARRAFA_PADRAO = 'Garrafa 1 Litro';
+function garrafaFrascoEscolhida(produto) {
+  return produto === FRASCO_TAMPA ? (document.getElementById('f-garrafa-frasco')?.value || FRASCO_GARRAFA_PADRAO) : undefined;
+}
+// Só aparece no Frasco 1L / Tampa; no lugar do "trocar" (que escolhe produto envasado).
+function atualizarCampoGarrafaFrasco() {
+  const frasco = document.getElementById('f-produto')?.value === FRASCO_TAMPA;
+  document.getElementById('f-garrafa-frasco-row')?.classList.toggle('hidden', !frasco);
+  document.getElementById('f-estoque-trocar')?.classList.toggle('hidden', frasco);
+  if (!frasco) return;
+  document.getElementById('f-estoque-manual-row')?.classList.add('hidden');
+  const manual = document.getElementById('f-estoque-produto'); if (manual) manual.value = '';
+  const insumos = window.Lab?.state?.insumos || [];
+  if (!insumos.length) window.Lab?.garantirInsumos?.().then(() => { if (window.Lab.state.insumos.length) atualizarCampoGarrafaFrasco(); });
+  Array.from(document.getElementById('f-garrafa-frasco')?.options || []).forEach(o => {
+    const i = insumos.find(x => x.ativo !== false && nameKey(x.titulo) === nameKey(o.value));
+    o.textContent = i ? `${o.value} (estoque ${Number(i.estoque || 0).toLocaleString('pt-BR')})` : o.value;
+  });
+}
 function updateProductSelectOptions() {
   const select = document.getElementById('f-produto');
   if (!select) return;
@@ -19127,6 +19155,7 @@ function updateProductSizeOptions() {
   const sizes = produto === FRASCO_TAMPA ? ['1L'] : catalogSizesForProduct(produto);
   select.innerHTML = sizes.map(size => `<option>${size}</option>`).join('');
   select.value = sizes.includes(current) ? current : (sizes[0] || '');
+  atualizarCampoGarrafaFrasco();
   updateSaleTypeOptions();
   updatePreview();
 }
@@ -29076,8 +29105,9 @@ function currentSaleItem() {
     qtdUnidades,
     preco: brinde ? 0 : preco,
     brinde: brinde || undefined,
-    produtoEnvasadoId: document.getElementById('f-estoque-produto')?.value || null,
-    descricao: `${qtdEntrada} ${tipo} ${produto}${produto === FRASCO_TAMPA ? '' : ' ' + tamanho}${brinde ? ' (brinde)' : ''}`
+    produtoEnvasadoId: produto === FRASCO_TAMPA ? null : (document.getElementById('f-estoque-produto')?.value || null),
+    garrafaEstoque: garrafaFrascoEscolhida(produto),
+    descricao: `${qtdEntrada} ${tipo} ${produto}${produto === FRASCO_TAMPA ? (/gripper/i.test(garrafaFrascoEscolhida(produto)) ? ' (GRIPPER)' : '') : ' ' + tamanho}${brinde ? ' (brinde)' : ''}`
   };
 }
 
@@ -29085,12 +29115,12 @@ function currentSaleItem() {
 // Mostra, sem a usuária precisar configurar nada, qual produto do estoque vai ser baixado
 // pro item que está sendo montado (a baixa é automática pelo produto/tamanho/aroma). O
 // seletor manual fica escondido atrás do link "trocar" e só é usado em exceção.
-function estoqueResolvido(produto, tamanho, aroma, idManual) {
+function estoqueResolvido(produto, tamanho, aroma, idManual, garrafa) {
   if (idManual === '__nenhum__') return { id: null, nome: '', nenhum: true };
   if (window.Lab?.state?.produtos?.length) {
     if (idManual) { const m = window.Lab.state.produtos.find(p => p.id === idManual); if (m) return { id: m.id, nome: m.nome, manual: true }; }
     if (typeof window.Lab.resolverProdutoEstoque === 'function') {
-      const r = window.Lab.resolverProdutoEstoque(produto, tamanho, aroma);
+      const r = window.Lab.resolverProdutoEstoque(produto, tamanho, aroma, garrafa);
       if (r) return { ...r, manual: false };
     }
     return null;
@@ -29105,7 +29135,7 @@ function atualizarEstoqueAuto() {
   let aroma = document.getElementById('f-aroma')?.value || 'Neutro';
   if (aroma === 'Outro') aroma = document.getElementById('f-aroma-custom')?.value.trim() || aroma;
   const idManual = document.getElementById('f-estoque-produto')?.value || '';
-  const r = estoqueResolvido(produto, tamanho, aroma, idManual);
+  const r = estoqueResolvido(produto, tamanho, aroma, idManual, garrafaFrascoEscolhida(produto));
   if (r === undefined) {
     el.className = 'estoque-auto-txt'; el.textContent = 'Carregando estoque…';
     if (!atualizarEstoqueAuto._t) atualizarEstoqueAuto._t = setTimeout(() => { atualizarEstoqueAuto._t = null; atualizarEstoqueAuto(); if (typeof renderSaleItemsList === 'function' && currentSaleItems.length) renderSaleItemsList(); }, 1500);
@@ -29162,7 +29192,7 @@ function renderSaleItemsList() {
       <div>
         <div class="sale-item-main">${escapeHtml(item.descricao)}</div>
         ${item.formato === 'CX' ? caixaDescontoHtml(caixaDescontoVenda(item), 'cx-desc-' + index) : ''}
-        <div class="sale-item-sub">${escapeHtml(item.aroma || 'Neutro')} • ${item.qtdUnidades} unidade(s) contabilizadas${(() => { const r = estoqueResolvido(item.catalogProduto || item.produto, item.tamanho, item.aroma, item.produtoEnvasadoId); return r === undefined ? '' : (r && r.nenhum ? ' • <span class="estoque-auto-txt">🚫 não tira do estoque</span>' : r ? ` • <span class="estoque-auto-txt ok">📦 sai do estoque: ${escapeHtml(r.nome)}</span>` : ' • <span class="estoque-auto-txt aviso">⚠ sem baixa de estoque (não encontrado)</span>'); })()}</div>
+        <div class="sale-item-sub">${escapeHtml(item.aroma || 'Neutro')} • ${item.qtdUnidades} unidade(s) contabilizadas${(() => { const r = estoqueResolvido(item.catalogProduto || item.produto, item.tamanho, item.aroma, item.produtoEnvasadoId, item.garrafaEstoque); return r === undefined ? '' : (r && r.nenhum ? ' • <span class="estoque-auto-txt">🚫 não tira do estoque</span>' : r ? ` • <span class="estoque-auto-txt ok">📦 sai do estoque: ${escapeHtml(r.nome)}</span>` : ' • <span class="estoque-auto-txt aviso">⚠ sem baixa de estoque (não encontrado)</span>'); })()}</div>
       </div>
       <div class="sale-item-value-edit">
         ${item.brinde
@@ -29402,6 +29432,7 @@ function initNova() {
   currentSaleItems = [];
   renderSaleItemsList();
   popularSelectProdutoEstoque('f-estoque-produto', null);
+  { const g = document.getElementById('f-garrafa-frasco'); if (g) g.value = FRASCO_GARRAFA_PADRAO; }
 
   // Datalist com clientes (ou lojistas, no modo lojista) + ajustes do modo
   aplicarModoLojistaForm();
@@ -29812,7 +29843,8 @@ async function ajustarEstoqueLaboratorioNaVendaPrincipal(venda, vendaAnterior, o
       tamanho: it.tamanho,
       aroma: it.aroma,
       qtd: it.qtdUnidades != null ? it.qtdUnidades : it.qtd,
-      produtoEnvasadoId: it.produtoEnvasadoId || null
+      produtoEnvasadoId: it.produtoEnvasadoId || null,
+      garrafaEstoque: it.garrafaEstoque || null
     }));
     const resultado = await Lab.baixarEstoquePorItens(itens, origem);
     venda.estoqueBaixado = resultado.baixas;
@@ -37384,12 +37416,13 @@ async function renderIndicadores() {
   function produtoSemEstoqueProprio(p) {
     return !p.produto_insumo_id && !!(p.garrafa_insumo_id || p.tampa_insumo_id);
   }
-  function encontrarProdutoEnvasadoPara(nomeProduto, tamanho, aroma) {
+  function encontrarProdutoEnvasadoPara(nomeProduto, tamanho, aroma, garrafaTitulo) {
     if (nomeProduto === 'Frasco 1L / Tampa') {
-      var garrafa = state.insumos.find(function (i) { return i.ativo !== false && normalizeTexto(i.titulo || '') === normalizeTexto('Garrafa 1 Litro'); });
+      var nomeGarrafa = garrafaTitulo || 'Garrafa 1 Litro';
+      var garrafa = state.insumos.find(function (i) { return i.ativo !== false && normalizeTexto(i.titulo || '') === normalizeTexto(nomeGarrafa); });
       var tampa = insumoTampaDasGarrafas();
       if (state.insumos.length && (!garrafa || !tampa)) return null;
-      return { id: null, nome: 'Garrafa 1 Litro + Tampa garrafas', produto_insumo_id: null, garrafa_insumo_id: garrafa ? garrafa.id : null, tampa_insumo_id: tampa ? tampa.id : null };
+      return { id: null, nome: nomeGarrafa + ' + Tampa garrafas', produto_insumo_id: null, garrafa_insumo_id: garrafa ? garrafa.id : null, tampa_insumo_id: tampa ? tampa.id : null };
     }
     var nomeNorm = normalizeTexto(nomeProduto);
     var tamanhoNorm = normalizeTamanhoVenda(tamanho);
@@ -37468,10 +37501,10 @@ async function renderIndicadores() {
       // por nome/tamanho/aroma, que pode errar quando há mais de uma embalagem cadastrada
       // pro mesmo produto.
       var produto = it.produtoEnvasadoId ? state.produtos.find(function (p) { return p.id === it.produtoEnvasadoId; }) : null;
-      if (!produto) produto = encontrarProdutoEnvasadoPara(it.nomeProduto, it.tamanho, it.aroma);
+      if (!produto) produto = encontrarProdutoEnvasadoPara(it.nomeProduto, it.tamanho, it.aroma, it.garrafaEstoque);
       if (!produto && !recarregouProdutos) {
         await recarregarProdutosUmaVez();
-        produto = encontrarProdutoEnvasadoPara(it.nomeProduto, it.tamanho, it.aroma);
+        produto = encontrarProdutoEnvasadoPara(it.nomeProduto, it.tamanho, it.aroma, it.garrafaEstoque);
       }
       if (!produto) {
         naoEncontrados.push([it.nomeProduto, it.tamanho, it.aroma].filter(Boolean).join(' '));
@@ -37905,8 +37938,8 @@ async function excluirCompra(id) {
       if (baixas.length) loadInsumos();
       return { baixas: baixas, erros: erros };
     },
-    resolverProdutoEstoque: function (nomeProduto, tamanho, aroma) {
-      var p = encontrarProdutoEnvasadoPara(nomeProduto, tamanho, aroma);
+    resolverProdutoEstoque: function (nomeProduto, tamanho, aroma, garrafaTitulo) {
+      var p = encontrarProdutoEnvasadoPara(nomeProduto, tamanho, aroma, garrafaTitulo);
       return p ? { id: p.id, nome: p.nome } : null;
     },
     reverterEstoque: reverterEstoque,
