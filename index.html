@@ -15931,8 +15931,9 @@ function playAttentionSound(force = false) {
 }
 
 // ============ ALERTA FORTE DE RECADO ============
-// Som alto e repetido + faixa piscando + título da aba piscando + bolinha vermelha no ícone da aba
-// + notificação do sistema. Tudo continua até alguém abrir o recado (ou clicar em Silenciar).
+// Som alto + faixa piscando + título da aba piscando + bolinha vermelha no ícone da aba + notificação
+// do sistema (o aviso na tela fica até alguém abrir o recado ou clicar em Silenciar). Recado novo toca
+// UMA vez; o som só se repete no "Alerta: ler os recados" e no sino de um recado.
 let gsoAlarmeTimer = null, gsoAlarmeRepeticoes = 0, gsoTituloTimer = null, gsoTituloOriginal = null, gsoFaviconOriginal = null;
 let gsoAudioDestravado = false, gsoAlarmeItens = [];
 const gsoRecadosCriadosAqui = new Set();
@@ -16044,12 +16045,14 @@ function gsoAlertarRecados(novos) {
     '<button type="button" class="gar-x" onclick="gsoPararAlarme()" aria-label="Silenciar" title="Silenciar">✕</button>';
 
   gsoTocarAlarmeRecado();
-  clearInterval(gsoAlarmeTimer); gsoAlarmeRepeticoes = 0;
-  gsoAlarmeTimer = setInterval(() => {
-    gsoAlarmeRepeticoes++;
-    if (gsoAlarmeRepeticoes > 12) { gsoPararAlarme(); return; }
-    gsoTocarAlarmeRecado();
-  }, 20000);
+  clearInterval(gsoAlarmeTimer); gsoAlarmeTimer = null; gsoAlarmeRepeticoes = 0;
+  if (ehAlerta) {
+    gsoAlarmeTimer = setInterval(() => {
+      gsoAlarmeRepeticoes++;
+      if (gsoAlarmeRepeticoes > 12) { gsoPararAlarme(); return; }
+      gsoTocarAlarmeRecado();
+    }, 20000);
+  }
 
   if (gsoTituloOriginal === null) gsoTituloOriginal = document.title;
   clearInterval(gsoTituloTimer);
