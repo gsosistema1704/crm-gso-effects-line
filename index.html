@@ -13404,9 +13404,10 @@ body.theme-dark #view-laboratorio .btn-amber { background: rgba(216, 168, 68, .1
             </div>
             <div class="hidden" id="lote-medida-outro-wrap"><label class="form-label">Qual "outro" (medida)?</label><input class="form-input" id="lote-medida-outro"></div>
           </div>
-          <div class="form-row form-r2">
+          <div class="form-row form-r3">
             <div><label class="form-label">pH</label><input class="form-input" type="number" step="0.01" id="lote-ph"></div>
             <div><label class="form-label">Densidade</label><input class="form-input" type="number" step="0.0001" id="lote-densidade"></div>
+            <div><label class="form-label">Álcool — PPM (obrigatório para finalizar)</label><input class="form-input" type="number" step="0.01" id="lote-alcool-ppm"></div>
           </div>
           <div class="form-row form-r3">
             <div><label class="form-label">Água — PPM</label><input class="form-input" type="number" step="0.01" id="lote-agua-ppm"></div>
@@ -35798,11 +35799,24 @@ async function loadProdutos() {
   // Produto novo no estoque → entra no catálogo (Produtos/tabela vigente, Calculadora, Formulação, Estratégia).
   try { if (typeof window.gsoSincronizarProdutosDoEstoque === 'function') window.gsoSincronizarProdutosDoEstoque(); } catch (e) {}
 }
+// Álcool — PPM do lote: gso_lotes não tem coluna própria, então o valor vai numa etiqueta no fim do
+// campo "observacao" (salvo no Supabase junto do lote). Ela é separada na leitura, então não aparece na tela nem no PDF.
+const ALCOOL_TAG_RE = /\s*§§ALCOOL=([^§]*)§§/g;
+function lerAlcoolDoLote(lote) {
+  const bruto = String(lote.observacao || '');
+  const achados = [...bruto.matchAll(ALCOOL_TAG_RE)];
+  return { ...lote, observacao: bruto.replace(ALCOOL_TAG_RE, '').trim(), alcool_ppm: achados.length ? achados[achados.length - 1][1] : '' };
+}
+function montarObsLote(observacao, alcoolPpm) {
+  const texto = String(observacao || '').replace(ALCOOL_TAG_RE, '').trim();
+  const temAlcool = alcoolPpm !== null && alcoolPpm !== undefined && String(alcoolPpm) !== '';
+  return [texto, temAlcool ? `§§ALCOOL=${alcoolPpm}§§` : ''].filter(Boolean).join(' ') || null;
+}
 async function loadLotes() {
   const client = getSupabaseClient();
   const { data, error } = await client.from('gso_lotes').select('*').order('criado_em', { ascending: false });
   if (error) { console.error(error); return; }
-  state.lotes = data || [];
+  state.lotes = (data || []).map(lerAlcoolDoLote);
 }
 async function loadItensDoLote(loteId) {
   const client = getSupabaseClient();
@@ -36894,7 +36908,7 @@ async function openLoteForm(id = '') {
     state.loteAtual = {
       id: null, numero_lote: '', data_envase: new Date().toISOString().slice(0, 10),
       rotulo_batelada: 'B1', rotulo_batelada_outro: '', medida: 'Meia - 100L', medida_outro: '',
-      ph: '', densidade: '', agua_ppm: '', agua_condutividade: '', agua_temperatura: '',
+      ph: '', densidade: '', alcool_ppm: '', agua_ppm: '', agua_condutividade: '', agua_temperatura: '',
       produto_ppm: '', produto_condutividade: '', produto_temperatura: '',
       envasado_por: 'Luísa Silva de Oliveira', envasado_por_outro: '', observacao: '',
       status: 'rascunho', itens: []
@@ -36929,6 +36943,7 @@ function fillLoteForm(l) {
   document.getElementById('lote-medida-outro-wrap').classList.toggle('hidden', l.medida !== 'Outro');
   document.getElementById('lote-ph').value = l.ph ?? '';
   document.getElementById('lote-densidade').value = l.densidade ?? '';
+  document.getElementById('lote-alcool-ppm').value = l.alcool_ppm ?? '';
   document.getElementById('lote-agua-ppm').value = l.agua_ppm ?? '';
   document.getElementById('lote-agua-cond').value = l.agua_condutividade ?? '';
   document.getElementById('lote-agua-temp').value = l.agua_temperatura ?? '';
@@ -36951,6 +36966,7 @@ function readLoteFormIntoState() {
   l.medida_outro = document.getElementById('lote-medida-outro').value.trim();
   l.ph = document.getElementById('lote-ph').value || null;
   l.densidade = document.getElementById('lote-densidade').value || null;
+  l.alcool_ppm = document.getElementById('lote-alcool-ppm').value || null;
   l.agua_ppm = document.getElementById('lote-agua-ppm').value || null;
   l.agua_condutividade = document.getElementById('lote-agua-cond').value || null;
   l.agua_temperatura = document.getElementById('lote-agua-temp').value || null;
@@ -36982,7 +36998,7 @@ async function persistLoteDraft() {
     agua_ppm: l.agua_ppm, agua_condutividade: l.agua_condutividade, agua_temperatura: l.agua_temperatura,
     produto_ppm: l.produto_ppm, produto_condutividade: l.produto_condutividade, produto_temperatura: l.produto_temperatura,
     envasado_por: l.envasado_por, envasado_por_outro: l.envasado_por_outro || null,
-    observacao: l.observacao || null, atualizado_em: new Date().toISOString()
+    observacao: montarObsLote(l.observacao, l.alcool_ppm), atualizado_em: new Date().toISOString()
   };
   let loteId = l.id;
   if (loteId) {
@@ -37096,6 +37112,7 @@ function exportLotePdf() {
     ${campo('Produto — PPM', l.produto_ppm)}
     ${campo('Produto — Condutividade', l.produto_condutividade)}
     ${campo('Produto — Temperatura', l.produto_temperatura)}
+    ${campo('Álcool — PPM', l.alcool_ppm)}
   </div>
 
   <h2>Produtos envasados</h2>
@@ -37136,6 +37153,12 @@ async function salvarLoteRascunho() {
 async function finalizarLoteAtual() {
   if (!state.loteAtual.itens.some(i => (i.produto_envasado_id || i.produto_outro_texto) && Number(i.quantidade) > 0)) {
     alert('Adicione ao menos um produto com quantidade antes de finalizar.');
+    return;
+  }
+  const campoAlcool = document.getElementById('lote-alcool-ppm');
+  if (campoAlcool.value.trim() === '') {
+    alert('Preencha o campo "Álcool — PPM" antes de finalizar o lote.');
+    campoAlcool.focus();
     return;
   }
   if (!confirm('Finalizar este lote vai abater garrafas, tampas e rótulos do estoque conforme a receita de cada produto. Confirmar?')) return;
