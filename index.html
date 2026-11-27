@@ -19108,11 +19108,14 @@ function aggregateCatalogSales() {
   });
   return aggregate;
 }
+// Item vendido só pra lojista: frasco vazio de 1L com tampa. Não tem preço de tabela (o valor cobrado
+// é digitado em cada venda) e não entra no catálogo de produtos/consumidor final.
+const FRASCO_TAMPA = 'Frasco 1L / Tampa';
 function updateProductSelectOptions() {
   const select = document.getElementById('f-produto');
   if (!select) return;
   const current = select.value;
-  const produtos = catalogProductNames();
+  const produtos = vendaModoLojista ? [...catalogProductNames(), FRASCO_TAMPA] : catalogProductNames();
   select.innerHTML = produtos.map(produto => `<option>${produto}</option>`).join('');
   select.value = produtos.includes(current) ? current : (produtos[0] || '');
 }
@@ -19121,7 +19124,7 @@ function updateProductSizeOptions() {
   const select = document.getElementById('f-tamanho');
   if (!produto || !select) return;
   const current = select.value;
-  const sizes = catalogSizesForProduct(produto);
+  const sizes = produto === FRASCO_TAMPA ? ['1L'] : catalogSizesForProduct(produto);
   select.innerHTML = sizes.map(size => `<option>${size}</option>`).join('');
   select.value = sizes.includes(current) ? current : (sizes[0] || '');
   updateSaleTypeOptions();
@@ -29074,7 +29077,7 @@ function currentSaleItem() {
     preco: brinde ? 0 : preco,
     brinde: brinde || undefined,
     produtoEnvasadoId: document.getElementById('f-estoque-produto')?.value || null,
-    descricao: `${qtdEntrada} ${tipo} ${produto} ${tamanho}${brinde ? ' (brinde)' : ''}`
+    descricao: `${qtdEntrada} ${tipo} ${produto}${produto === FRASCO_TAMPA ? '' : ' ' + tamanho}${brinde ? ' (brinde)' : ''}`
   };
 }
 
@@ -29689,7 +29692,7 @@ function caixasRegraPorItens(itensBase) {
     const q = Number(it.qtdUnidades != null ? it.qtdUnidades : it.qtd) || 0;
     const nome = String(it.catalogProduto || it.produto || it.descricao || '');
     const tam = String(it.tamanho || '').replace(/\s+/g, '').toLowerCase();
-    if (it.formato === 'CX') { outras = true; return; }
+    if (it.formato === 'CX' || nome === FRASCO_TAMPA) { outras = true; return; }
     if (!it.catalogProduto && /bloco/i.test(nome)) { nBloco += q; return; }
     if (it.catalogProduto && tam === '5l') { n5 += q; return; }
     if (it.catalogProduto && tam === '1l') { n1 += q; return; }
@@ -32392,6 +32395,10 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   // líquido pela receita das matérias-primas + embalagem pelos materiais gerais.
   function custoInfo(k, auto) {
     var kp = k.split('|');
+    if (kp[0] === 'Frasco 1L / Tampa') {
+      var gt = Number(materiais().gar1) || 0;
+      return { liquido: 0, origem: null, garrafa: gt, caixa: 0, rotulo: 0, outros: 0, embalagem: gt, total: gt > 0 ? gt : null, em: null, por: null, fixos: {}, temFixo: false };
+    }
     if (VARIANTES_PEDIDO[kp[0]] && !store.custos[k]) k = produtoBase(kp[0]) + '|' + (kp[1] || '');
     var c = auto ? {} : (store.custos[k] || {});
     var parts = k.split('|');
@@ -37378,6 +37385,12 @@ async function renderIndicadores() {
     return !p.produto_insumo_id && !!(p.garrafa_insumo_id || p.tampa_insumo_id);
   }
   function encontrarProdutoEnvasadoPara(nomeProduto, tamanho, aroma) {
+    if (nomeProduto === 'Frasco 1L / Tampa') {
+      var garrafa = state.insumos.find(function (i) { return i.ativo !== false && normalizeTexto(i.titulo || '') === normalizeTexto('Garrafa 1 Litro'); });
+      var tampa = insumoTampaDasGarrafas();
+      if (state.insumos.length && (!garrafa || !tampa)) return null;
+      return { id: null, nome: 'Garrafa 1 Litro + Tampa garrafas', produto_insumo_id: null, garrafa_insumo_id: garrafa ? garrafa.id : null, tampa_insumo_id: tampa ? tampa.id : null };
+    }
     var nomeNorm = normalizeTexto(nomeProduto);
     var tamanhoNorm = normalizeTamanhoVenda(tamanho);
     var aromaNorm = normalizeTexto(aroma || 'neutro');
@@ -37443,6 +37456,7 @@ async function renderIndicadores() {
       try { await loadProdutos(); } catch (e) { console.warn('Não consegui recarregar os produtos do estoque:', e); }
     }
     if (!state.produtos || !state.produtos.length) await recarregarProdutosUmaVez();
+    if (!state.insumos.length && itens.some(function (x) { return x.nomeProduto === 'Frasco 1L / Tampa'; })) await loadInsumos();
     for (var i = 0; i < itens.length; i++) {
       var it = itens[i];
       var qtd = Number(it.qtd) || 0;
