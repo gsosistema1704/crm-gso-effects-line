@@ -12140,6 +12140,9 @@ body.theme-dark .saude-x{ color:#F08A8A !important; }
 .alex-linha.pagamento{ background:rgba(111,163,127,.07); }
 .alex-data{ color:var(--text-2); font-variant-numeric:tabular-nums; }
 .alex-itens{ display:flex; flex-direction:column; gap:1px; } .alex-itens span{ line-height:1.35; }
+#modal-fin-alex .modal{ max-height:92vh; overflow-y:auto; }
+.alex-est-linha{ padding:8px 0; border-top:1px solid var(--border, #E2E2E2); } .alex-est-linha > span{ display:block; font-size:12.5px; margin-bottom:4px; overflow-wrap:anywhere; }
+.alex-est-linha select{ width:100%; min-width:0; } .alex-est-linha small{ display:block; font-size:11.5px; margin-top:3px; color:#B4231F !important; font-weight:700; } body.theme-dark .alex-est-linha small{ color:#FF8A80 !important; }
 .alex-ref{ display:inline-block; margin-top:3px; padding:1px 9px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(217,164,65,.2); color:#8A6410; } body.theme-dark .alex-ref{ color:#E6C34A; }
 .alex-val{ text-align:right; font-weight:800; font-variant-numeric:tabular-nums; } .alex-val.pag{ color:#1E6B3A; }
 .alex-saldo{ text-align:right; font-variant-numeric:tabular-nums; color:var(--text-2); }
@@ -14721,13 +14724,18 @@ body.theme-dark #view-laboratorio .btn-amber { background: rgba(216, 168, 68, .1
         <input type="hidden" id="alex-id"><input type="hidden" id="alex-tipo">
         <div class="fx-mod-sec" id="alex-sec-data"><div class="fx-mod-tit">Data</div><input type="date" class="form-input" id="alex-data"></div>
         <div class="fx-mod-sec" id="alex-sec-desc" style="display:none"><div class="fx-mod-tit">Descrição</div><input class="form-input" id="alex-desc" placeholder="ex.: Em aberto 2025"></div>
-        <div class="fx-mod-sec" id="alex-sec-itens"><div class="fx-mod-tit">Produtos <span>— um por linha, como na ficha</span></div><textarea class="form-input" id="alex-itens" rows="5" placeholder="12 Palco 5L N (Q50)&#10;04 DJ 5L Tutti Frutti (Tabu)"></textarea></div>
+        <div class="fx-mod-sec" id="alex-sec-itens"><div class="fx-mod-tit">Produtos <span>— um por linha, como na ficha</span></div><textarea class="form-input" id="alex-itens" rows="5" placeholder="12 Palco 5L N (Q50)&#10;04 DJ 5L Tutti Frutti (Tabu)" oninput="alexPreviaEstoque()"></textarea></div>
+        <div class="fx-mod-sec" id="alex-sec-estoque">
+          <label class="fx-check"><input type="checkbox" id="alex-baixar" onchange="alexPreviaEstoque()"> <b>Tirar estes produtos do estoque</b></label>
+          <div class="form-help" id="alex-estoque-nota" style="margin-top:2px"></div>
+          <div id="alex-estoque-previa"></div>
+        </div>
         <div class="fx-mod-sec"><div class="fx-mod-tit">Valor (R$)</div><input class="form-input" id="alex-valor" inputmode="decimal" placeholder="0,00"></div>
         <div class="fx-mod-sec" id="alex-sec-direto" style="display:none"><label class="fx-check"><input type="checkbox" id="alex-direto"> O cliente dele pagou direto à GSO — abate o que o Alexandre deve, mas <b>não soma no faturamento</b> (a venda já está em Vendas)</label></div>
         <div class="fx-mod-sec" id="alex-sec-ref"><div class="fx-mod-tit">Referência <span>— opcional (cliente final, evento, observação)</span></div><input class="form-input" id="alex-ref" placeholder="ex.: Q50, Tabu, Ocidente"></div>
         <div class="form-actions">
           <button class="btn" onclick="document.getElementById('modal-fin-alex').classList.remove('show')">Cancelar</button>
-          <button class="btn btn-primary" onclick="alexSalvar()">Salvar</button>
+          <button class="btn btn-primary" id="alex-btn-salvar" onclick="alexSalvar()">Salvar</button>
         </div>
       </div>
     </div>
@@ -19966,7 +19974,7 @@ function alexRender() {
       const x = e.x, v = fmtBR(x.valor);
       const desc = e.tipo === 'saldo' ? `<b>${escapeHtml(x.desc || 'Saldo anterior')}</b>` :
         e.tipo === 'pagamento' ? `<b>Pagamento</b>${x.semFinanceiro ? ' <span class="alex-ref" title="Abate a dívida dele, mas não soma no faturamento">pago direto à GSO</span>' : ''}${x.ref ? ` <span class="alex-ref">${escapeHtml(x.ref)}</span>` : ''}` :
-        `<div class="alex-itens">${(x.itens || []).map(i => `<span>${escapeHtml(i)}</span>`).join('')}</div>${x.ref ? `<span class="alex-ref">${escapeHtml(x.ref)}</span>` : ''}`;
+        `<div class="alex-itens">${(x.itens || []).map(i => `<span>${escapeHtml(i)}</span>`).join('')}</div>${x.estoquePlano === 'parcial' ? '<span class="alex-ref" title="Abra o pedido (lápis) e salve de novo para tentar a baixa">⚠ estoque incompleto</span> ' : (x.estoqueBaixado && x.estoqueBaixado.length ? '<span class="alex-ref">📦 saiu do estoque</span> ' : '')}${x.ref ? `<span class="alex-ref">${escapeHtml(x.ref)}</span>` : ''}`;
       return `<div class="alex-linha ${e.tipo}">
         <span class="alex-data">${e.tipo === 'saldo' ? '—' : fmtDate(x.data)}</span>
         <span class="alex-desc">${desc}</span>
@@ -19998,7 +20006,7 @@ function alexAbrir(tipo, id) {
   const d = alexDados(); if (!d) return;
   const lista = tipo === 'entrega' ? d.entregas : (tipo === 'pagamento' ? d.pagamentos : d.saldoInicial);
   const x = id ? lista.find(i => i.id === id) : null;
-  document.getElementById('alex-titulo').textContent = (x ? 'Editar ' : 'Novo ') + (tipo === 'entrega' ? 'entrega' : (tipo === 'pagamento' ? 'pagamento' : 'saldo anterior'));
+  document.getElementById('alex-titulo').textContent = (x ? 'Editar ' : (tipo === 'entrega' ? 'Nova ' : 'Novo ')) + (tipo === 'entrega' ? 'entrega' : (tipo === 'pagamento' ? 'pagamento' : 'saldo anterior'));
   document.getElementById('alex-id').value = x ? x.id : ''; document.getElementById('alex-tipo').value = tipo;
   document.getElementById('alex-data').value = x ? (x.data || '') : new Date().toISOString().slice(0, 10);
   document.getElementById('alex-desc').value = x ? (x.desc || '') : '';
@@ -20011,15 +20019,143 @@ function alexAbrir(tipo, id) {
   document.getElementById('alex-sec-ref').style.display = tipo === 'saldo' ? 'none' : '';
   document.getElementById('alex-sec-direto').style.display = tipo === 'pagamento' ? '' : 'none';
   document.getElementById('alex-direto').checked = Boolean(x && x.semFinanceiro);
+  document.getElementById('alex-sec-estoque').style.display = tipo === 'entrega' ? '' : 'none';
+  ALEX_ESCOLHAS = {};
+  ((x && x.estoqueEscolhas) || []).forEach(e => { ALEX_ESCOLHAS[e.linha] = e.produtoId; });
+  const jaSaiu = Boolean(x && ((x.estoqueBaixado && x.estoqueBaixado.length) || x.estoquePlano === 'parcial'));
+  document.getElementById('alex-baixar').checked = tipo === 'entrega' && (!x || jaSaiu);
+  document.getElementById('alex-estoque-nota').textContent = !x ? 'Confira abaixo o que vai sair de cada linha.'
+    : (jaSaiu ? 'Este pedido já tirou produtos do estoque. Se mudar as linhas, o sistema devolve e tira de novo. Se desmarcar, os produtos voltam para o estoque.'
+      : 'Este pedido não tirou nada do estoque pelo sistema. Marque só se os produtos ainda não foram baixados.');
   finModalNoBody('modal-fin-alex').classList.add('show');
+  if (tipo === 'entrega') { alexPreviaEstoque(); alexCarregarEstoque().then(alexPreviaEstoque); }
 }
-function alexSalvar() {
-  const d = alexDados(); if (!d) return;
+/* ---- Baixa de estoque dos pedidos do Alexandre ---- */
+let ALEX_ESCOLHAS = {}, ALEX_SALVANDO = false;
+async function alexCarregarEstoque() {
+  if (window.Lab && window.Lab.carregarEstoque) { try { await window.Lab.carregarEstoque(); } catch (e) { console.warn('Não consegui carregar o estoque:', e); } }
+}
+function alexProdutosEstoque() { return (window.Lab && window.Lab.listarProdutosEstoque) ? window.Lab.listarProdutosEstoque() : []; }
+function alexLinhasDoCampo() { return document.getElementById('alex-itens').value.split('\n').map(l => l.trim()).filter(Boolean); }
+// Quantidade = número no começo da linha ("04 DJ 5L"). "5L Palco" não conta como quantidade.
+function alexQtdDaLinha(linha) {
+  const m = String(linha).match(/^\s*(\d+)(?:\s*x)?\s+(?!(?:l|litros?|ml|kg|g)\b)/i);
+  return m ? parseInt(m[1], 10) : 0;
+}
+// Sugere o item do estoque a partir do texto da linha. Na dúvida devolve '' e a usuária escolhe.
+function alexSugestaoEstoque(linha) {
+  const c = alexChaveCusto(String(linha).replace(/^(\s*\d+)\s*x\s+/i, '$1 '));
+  if (!c || !window.Lab || !window.Lab.resolverProdutoEstoque) return '';
+  const t = String(linha).toLowerCase();
+  let aroma = 'Neutro';
+  if (/tut+i|frut+i/.test(t)) aroma = 'Tutti Frutti';
+  else if (/tropical/.test(t)) aroma = 'Tropical';
+  else if (/\bt\b/.test(t)) return ''; // "T" sozinho pode ser Tropical ou Tutti Frutti
+  const nome = /astro/.test(t) ? '(Astro) ' + c.prod : c.prod;
+  const r = window.Lab.resolverProdutoEstoque(nome, c.tamanho, aroma);
+  return r && r.id ? r.id : '';
+}
+function alexPlanoEstoque() {
+  const ids = new Set(alexProdutosEstoque().map(p => p.id));
+  return alexLinhasDoCampo().map(linha => {
+    const qtd = alexQtdDaLinha(linha);
+    let produtoId = '__nenhum__';
+    if (qtd) {
+      produtoId = Object.prototype.hasOwnProperty.call(ALEX_ESCOLHAS, linha) ? ALEX_ESCOLHAS[linha] : alexSugestaoEstoque(linha);
+      if (produtoId && produtoId !== '__nenhum__' && !ids.has(produtoId)) produtoId = '';
+    }
+    return { linha, qtd, produtoId };
+  });
+}
+function alexEscolherEstoque(i, valor) {
+  const linha = alexLinhasDoCampo()[i];
+  if (linha != null) ALEX_ESCOLHAS[linha] = valor;
+  alexPreviaEstoque();
+}
+function alexPreviaEstoque() {
+  const box = document.getElementById('alex-estoque-previa');
+  if (!box) return;
+  if (!document.getElementById('alex-baixar').checked) { box.innerHTML = ''; return; }
+  const produtos = alexProdutosEstoque();
+  if (!produtos.length) { box.innerHTML = '<div class="form-help">Carregando estoque…</div>'; return; }
+  // Pedido que já saiu do estoque: o saldo mostrado já está sem ele.
+  const aberto = ((alexDados() || {}).entregas || []).find(e => e.id === document.getElementById('alex-id').value);
+  const devolve = {}; ((aberto && aberto.estoqueBaixado) || []).forEach(b => { devolve[b.produtoInsumoId] = (devolve[b.produtoInsumoId] || 0) + Number(b.quantidade || 0); });
+  const usado = {};
+  box.innerHTML = alexPlanoEstoque().map((p, i) => {
+    if (!p.qtd) return `<div class="alex-est-linha"><span>${escapeHtml(p.linha)}</span><small>Sem quantidade no começo da linha: não sai do estoque. Escreva o número primeiro (ex.: "04 Haze 5L").</small></div>`;
+    let aviso = '';
+    const prod = produtos.find(o => o.id === p.produtoId);
+    if (!p.produtoId) aviso = 'Escolha qual item sai do estoque (ou "Não tirar do estoque").';
+    else if (prod && prod.insumoId) {
+      usado[prod.insumoId] = (usado[prod.insumoId] || 0) + p.qtd;
+      const sobra = prod.estoque + (devolve[prod.insumoId] || 0) - usado[prod.insumoId];
+      if (sobra < 0) aviso = `Atenção: o estoque ficaria em ${sobra}.`;
+    }
+    return `<div class="alex-est-linha"><span>${escapeHtml(p.linha)} → <b>${p.qtd} un.</b></span>
+      <select class="form-input" onchange="alexEscolherEstoque(${i}, this.value)">
+        <option value=""${!p.produtoId ? ' selected' : ''}>— escolha o item do estoque —</option>
+        <option value="__nenhum__"${p.produtoId === '__nenhum__' ? ' selected' : ''}>🚫 Não tirar do estoque</option>
+        ${produtos.map(o => `<option value="${o.id}"${o.id === p.produtoId ? ' selected' : ''}>${escapeHtml(o.nome)}${o.insumoId ? ' (estoque ' + o.estoque + ')' : ' (sai garrafa/tampa)'}</option>`).join('')}
+      </select>${aviso ? `<small>${escapeHtml(aviso)}</small>` : ''}</div>`;
+  }).join('');
+}
+function alexAssinatura(plano) { return JSON.stringify(plano.map(i => i.produtoEnvasadoId + ':' + i.qtd).sort()); }
+function alexEntrega(id) { const d = alexDados(); return d ? d.entregas.find(e => e.id === id) : null; }
+// Devolve ao estoque o que o pedido tinha tirado. Retorna false se alguma devolução falhou (o que falhou fica registrado no pedido).
+async function alexDevolverEstoque(id, origem) {
+  const x = alexEntrega(id);
+  const anteriores = (x && x.estoqueBaixado) || [];
+  if (!anteriores.length) return true;
+  const falhas = (await window.Lab.reverterEstoque(anteriores, origem)) || [];
+  const atual = alexEntrega(id);
+  if (atual) {
+    if (falhas.length) { atual.estoqueBaixado = falhas; atual.estoquePlano = 'parcial'; }
+    else { delete atual.estoqueBaixado; delete atual.estoquePlano; }
+    alexPersistir();
+  }
+  return !falhas.length;
+}
+// Deixa o estoque igual ao plano do pedido. Se nada mudou nos produtos, não movimenta nada.
+async function alexAplicarEstoque(id, plano) {
+  let x = alexEntrega(id);
+  if (!x) return null;
+  const assinatura = alexAssinatura(plano);
+  if (x.estoquePlano === assinatura) return null;
+  if (!plano.length && !(x.estoqueBaixado || []).length) { delete x.estoquePlano; alexPersistir(); return null; }
+  const rotulo = 'Pedido do Alexandre ' + fmtDate(x.data) + (x.ref ? ' (' + x.ref + ')' : '');
+  if (!(await alexDevolverEstoque(id, 'Edição ' + rotulo))) return '⚠ Não consegui devolver tudo ao estoque, então não tirei nada novo. Abra o pedido (lápis) e salve de novo quando a conexão voltar.';
+  if (!plano.length) { x = alexEntrega(id); if (x) { delete x.estoquePlano; alexPersistir(); } return null; }
+  const r = await window.Lab.baixarEstoquePorItens(plano, rotulo);
+  x = alexEntrega(id);
+  if (!x) { await window.Lab.reverterEstoque(r.baixas, 'Pedido removido — ' + rotulo); return '⚠ O pedido foi excluído em outro computador. Devolvi os produtos ao estoque.'; }
+  x.estoqueBaixado = r.baixas;
+  x.estoquePlano = r.naoEncontrados.length ? 'parcial' : assinatura;
+  alexPersistir();
+  return r.naoEncontrados.length ? '⚠ O pedido foi salvo, mas não consegui tirar do estoque:\n\n' + r.naoEncontrados.join('\n') + '\n\nAbra o pedido (lápis) e salve de novo.' : null;
+}
+async function alexSalvar() {
+  if (ALEX_SALVANDO) return;
+  if (!alexDados()) return;
   const tipo = document.getElementById('alex-tipo').value, id = document.getElementById('alex-id').value;
   const valor = finParse(document.getElementById('alex-valor').value);
   const data = document.getElementById('alex-data').value;
   if (!(valor > 0)) { alert('Informe o valor.'); return; }
   if (tipo !== 'saldo' && !data) { alert('Informe a data.'); return; }
+  const botao = document.getElementById('alex-btn-salvar');
+  let plano = [], escolhas = [];
+  if (tipo === 'entrega' && document.getElementById('alex-baixar').checked) {
+    ALEX_SALVANDO = true; botao.disabled = true;
+    try { await alexCarregarEstoque(); } finally { ALEX_SALVANDO = false; botao.disabled = false; }
+    if (!alexProdutosEstoque().length) { alert('O estoque não carregou. Confira a internet e tente de novo, ou desmarque "Tirar estes produtos do estoque".'); return; }
+    const linhas = alexPlanoEstoque();
+    alexPreviaEstoque();
+    const falta = linhas.filter(p => !p.produtoId);
+    if (falta.length) { alert('Escolha o que sai do estoque nestas linhas (ou "Não tirar do estoque"):\n\n' + falta.map(p => p.linha).join('\n')); return; }
+    plano = linhas.filter(p => p.produtoId !== '__nenhum__').map(p => ({ produtoEnvasadoId: p.produtoId, qtd: p.qtd, nomeProduto: p.linha }));
+    escolhas = linhas.map(p => ({ linha: p.linha, produtoId: p.produtoId }));
+  }
+  const d = alexDados();
   const lista = tipo === 'entrega' ? d.entregas : (tipo === 'pagamento' ? d.pagamentos : d.saldoInicial);
   let x = id ? lista.find(i => i.id === id) : null;
   if (!x) { x = { id: 'ax_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5) }; lista.push(x); }
@@ -20029,10 +20165,20 @@ function alexSalvar() {
     x.data = data; x.ref = document.getElementById('alex-ref').value.trim();
     if (tipo === 'entrega') x.itens = document.getElementById('alex-itens').value.split('\n').map(l => l.trim()).filter(Boolean);
     if (tipo === 'pagamento') { if (document.getElementById('alex-direto').checked) x.semFinanceiro = true; else delete x.semFinanceiro; }
+    if (tipo === 'entrega' && escolhas.length) x.estoqueEscolhas = escolhas;
   }
   alexPersistir();
+  document.getElementById('alex-id').value = x.id; // se algo falhar abaixo, salvar de novo não duplica o lançamento
+  let aviso = null;
+  if (tipo === 'entrega') {
+    ALEX_SALVANDO = true; botao.disabled = true; botao.textContent = 'Salvando…';
+    try { aviso = await alexAplicarEstoque(x.id, plano); }
+    catch (e) { console.warn(e); aviso = '⚠ O pedido foi salvo, mas houve um erro no estoque (' + (e && e.message ? e.message : 'conexão') + '). Confira o histórico do estoque antes de tentar de novo.'; }
+    finally { ALEX_SALVANDO = false; botao.disabled = false; botao.textContent = 'Salvar'; }
+  }
   document.getElementById('modal-fin-alex').classList.remove('show');
   alexRender();
+  if (aviso) alert(aviso);
 }
 function alexMesesFechados() { try { return new Set(JSON.parse(localStorage.getItem('gso_alex_meses_fechados') || '[]')); } catch (e) { return new Set(); } }
 function alexMesFechado(m) { return alexMesesFechados().has(m); }
@@ -20043,9 +20189,20 @@ function alexMesesTodos(fechar) {
   if (fechar) alexLinhas(alexDados()).forEach(e => s.add(e.tipo === 'saldo' ? 'saldo' : String(e.data).slice(0, 7)));
   alexMesesSalvar(s);
 }
-function alexExcluir(tipo, id) {
-  const d = alexDados(); if (!d) return;
-  if (!confirm('Excluir este lançamento da ficha do Alexandre?')) return;
+async function alexExcluir(tipo, id) {
+  if (ALEX_SALVANDO || !alexDados()) return;
+  const alvo = tipo === 'entrega' ? alexEntrega(id) : null;
+  const temBaixa = Boolean(alvo && alvo.estoqueBaixado && alvo.estoqueBaixado.length);
+  if (!confirm('Excluir este lançamento da ficha do Alexandre?' + (temBaixa ? '\n\nOs produtos que ele tirou vão voltar para o estoque.' : ''))) return;
+  if (temBaixa) {
+    ALEX_SALVANDO = true;
+    let ok = false;
+    try { ok = await alexDevolverEstoque(id, 'Exclusão pedido do Alexandre ' + fmtDate(alvo.data)); }
+    catch (e) { console.warn(e); }
+    finally { ALEX_SALVANDO = false; }
+    if (!ok) { alexRender(); alert('⚠ Não consegui devolver os produtos ao estoque, então o pedido NÃO foi excluído. Tente de novo quando a conexão voltar.'); return; }
+  }
+  const d = alexDados();
   const k = tipo === 'entrega' ? 'entregas' : (tipo === 'pagamento' ? 'pagamentos' : 'saldoInicial');
   d[k] = d[k].filter(i => i.id !== id);
   alexPersistir(); alexRender();
@@ -37560,14 +37717,17 @@ async function renderIndicadores() {
     return { baixas: baixas, naoEncontrados: naoEncontrados };
   }
   async function reverterEstoque(baixas, origem) {
-    if (!Array.isArray(baixas) || !baixas.length) return;
+    if (!Array.isArray(baixas) || !baixas.length) return [];
     var client = getSupabaseClient();
+    var falhas = [];
     for (var i = 0; i < baixas.length; i++) {
       var b = baixas[i];
       if (!b || !b.produtoInsumoId || !b.quantidade) continue;
-      await client.rpc('gso_ajustar_insumo', { p_insumo_id: b.produtoInsumoId, p_tipo: 'entrada', p_quantidade: b.quantidade, p_origem: origem });
+      var r = await client.rpc('gso_ajustar_insumo', { p_insumo_id: b.produtoInsumoId, p_tipo: 'entrada', p_quantidade: b.quantidade, p_origem: origem });
+      if (r && r.error) falhas.push(b);
     }
     loadInsumos();
+    return falhas;
   }
 
   function abrir() {
@@ -37971,6 +38131,14 @@ async function excluirCompra(id) {
       return p ? { id: p.id, nome: p.nome } : null;
     },
     reverterEstoque: reverterEstoque,
+    // Produtos e saldos atualizados (usado na ficha do Alexandre).
+    carregarEstoque: async function () { await Promise.all([loadProdutos(), loadInsumos()]); },
+    listarProdutosEstoque: function () {
+      return state.produtos.filter(function (p) { return p.ativo !== false && (p.produto_insumo_id || produtoSemEstoqueProprio(p)); }).map(function (p) {
+        var ins = p.produto_insumo_id ? state.insumos.find(function (i) { return i.id === p.produto_insumo_id; }) : null;
+        return { id: p.id, nome: p.nome, insumoId: ins ? ins.id : null, estoque: ins ? Number(ins.estoque) : 0 };
+      });
+    },
     abrirEscolhaExport: abrirEscolhaExport,
     addLoteItemRow: addLoteItemRow,
     closeLoteForm: closeLoteForm,
