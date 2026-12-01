@@ -31571,25 +31571,31 @@ function intelRenderOverview() {
     }
     return new Date(b.venda.data) - new Date(a.venda.data);
   });
-  // Bloco da Visão geral: só LEMBRETE dos boletos atrasados. Marcar como pago, multa e juros ficam dentro da venda ("Ver mais").
+  // Bloco da Visão geral: só LEMBRETE dos boletos em aberto (atrasados primeiro, depois os a vencer). Marcar como pago, multa e juros ficam dentro da venda ("Ver mais").
   const hojeIsoBoleto = isoToday();
   const atrasadosLinhas = [];
   vendasParaListasDashboard.filter(({ v }) => saleIsBoleto(v)).forEach(({ v, origem }) => {
     const parcelas = saleBoletoParcelas(v);
     parcelas.forEach((parcela, idx) => {
-      if (!parcela.pago && parcela.vencimento && parcela.vencimento < hojeIsoBoleto) atrasadosLinhas.push({ venda: v, origem, parcela, idx, totalParcelas: parcelas.length });
+      if (!parcela.pago) atrasadosLinhas.push({ venda: v, origem, parcela, idx, totalParcelas: parcelas.length });
     });
   });
-  atrasadosLinhas.sort((a, b) => (a.parcela.vencimento < b.parcela.vencimento ? -1 : (a.parcela.vencimento > b.parcela.vencimento ? 1 : 0)));
+  atrasadosLinhas.sort((a, b) => {
+    const va = a.parcela.vencimento || '9999-12-31', vb = b.parcela.vencimento || '9999-12-31';
+    return va < vb ? -1 : (va > vb ? 1 : 0);
+  });
+  const qtdAtrasados = atrasadosLinhas.filter(l => l.parcela.vencimento && l.parcela.vencimento < hojeIsoBoleto).length;
+  const qtdAVencer = atrasadosLinhas.length - qtdAtrasados;
   const boletoRowsHtml = atrasadosLinhas.map(l => {
     const v = l.venda, parcela = l.parcela, idx = l.idx;
     const vencStatus = boletoParcelaVencimentoStatus(parcela);
     const lojistaTag = l.origem === 'vendasLojista' ? '<span class="pill pill-blue" style="margin-right:4px">Lojista</span>' : '';
     const parcelaTxt = l.totalParcelas > 1 ? `<br><small style="color:var(--text-2,#8A8A8A);font-weight:400">parcela ${parcela.numero || (idx + 1)} de ${l.totalParcelas}</small>` : '';
-    return `<tr class="venda-boleto-vencida" onclick="if(!event.target.closest('button')) verMaisVenda('${v.id}')" style="cursor:pointer">
+    const atrasada = Boolean(parcela.vencimento && parcela.vencimento < hojeIsoBoleto);
+    return `<tr class="${atrasada ? 'venda-boleto-vencida' : ''}" onclick="if(!event.target.closest('button')) verMaisVenda('${v.id}')" style="cursor:pointer">
       <td class="stack-title">nº ${escapeHtml(String(v.numeroVenda || '—'))}<br><small style="color:var(--text-2,#8A8A8A);font-weight:400">${fmtDate(v.data)}</small></td>
       <td data-label="Cliente">${lojistaTag}${escapeHtml(v.cliente || '—')}${parcelaTxt}</td>
-      <td data-label="Vencimento">${fmtDate(parcela.vencimento)}<br><span class="pill pill-red" style="margin-top:2px">${escapeHtml(vencStatus.phrase)}</span></td>
+      <td data-label="Vencimento">${parcela.vencimento ? fmtDate(parcela.vencimento) : '—'}<br><span class="pill pill-${vencStatus.cls}" style="margin-top:2px">${escapeHtml(vencStatus.phrase)}</span></td>
       <td class="num" data-label="Valor">${fmtBR(parcela.valor)}</td>
       <td class="stack-actions" data-label="Ação"><div class="stack-actions-row" style="display:flex;gap:6px;align-items:center;"><button class="btn btn-small" onclick="verMaisVenda('${v.id}')" data-tooltip="Abrir a venda para marcar como pago ou incluir multa e juros">Abrir venda</button></div></td>
     </tr>`;
@@ -31639,13 +31645,14 @@ function intelRenderOverview() {
     </div>
     <div class="card data-card" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div><div class="card-title">Boletos atrasados</div><div class="card-sub">Lembrete dos boletos vencidos e ainda não pagos. Para marcar como pago ou incluir multa e juros, abra a venda.</div></div>
+        <div><div class="card-title">Boletos em aberto</div><div class="card-sub">Lembrete dos boletos atrasados e a vencer, ainda não pagos. Para marcar como pago ou incluir multa e juros, abra a venda.</div></div>
         <div style="display:flex;align-items:center;gap:8px;">
-          ${atrasadosLinhas.length ? `<span class="pill pill-red">${atrasadosLinhas.length} atrasado${atrasadosLinhas.length === 1 ? '' : 's'}</span>` : ''}
+          ${qtdAtrasados ? `<span class="pill pill-red">${qtdAtrasados} atrasado${qtdAtrasados === 1 ? '' : 's'}</span>` : ''}
+          ${qtdAVencer ? `<span class="pill pill-amber">${qtdAVencer} a vencer</span>` : ''}
           <button type="button" class="card-collapse-btn" onclick="this.closest('.card').classList.toggle('is-collapsed')" aria-label="Minimizar">▾</button>
         </div>
       </div>
-      ${atrasadosLinhas.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Vencimento</th><th class="num">Valor</th><th style="width:1%;white-space:nowrap">Ação</th></tr></thead><tbody>${boletoRowsHtml}</tbody></table></div>` : `<div class="intel-empty">Nenhum boleto atrasado. 👍</div>`}
+      ${atrasadosLinhas.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Vencimento</th><th class="num">Valor</th><th style="width:1%;white-space:nowrap">Ação</th></tr></thead><tbody>${boletoRowsHtml}</tbody></table></div>` : `<div class="intel-empty">Nenhum boleto em aberto. 👍</div>`}
     </div>
   `;
 }
