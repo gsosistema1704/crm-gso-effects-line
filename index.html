@@ -18771,8 +18771,13 @@ function paymentDisplayBase(venda) {
   const payment = canonicalPayment(venda.pagamento || '');
   if (payment === 'Crédito' && venda.pagamentoDetalhes?.parcelas) return `${payment} · ${venda.pagamentoDetalhes.parcelas}x`;
   if (payment === 'Boleto') {
+    const parcelas = saleBoletoParcelas(venda);
+    const pagas = parcelas.filter(p => p && p.pago).length;
+    if (parcelas.length && pagas === parcelas.length) return parcelas.length > 1 ? `${payment} · ${pagas}/${parcelas.length} pagas` : `${payment} · pago`;
+    const base = parcelas.length > 1 ? `${payment} · ${pagas}/${parcelas.length} pagas` : payment;
     const venc = saleBoletoVencimento(venda);
-    if (venc) return `${payment} · vence ${fmtDate(venc)}`;
+    if (venc) return `${base} · ${venc < isoToday() ? 'venceu' : 'vence'} ${fmtDate(venc)}`;
+    return base;
   }
   if (payment === 'Anotado') {
     if (typeof saleAnotadoQuitado === 'function' && saleAnotadoQuitado(venda)) return `${payment} · quitado`;
@@ -24540,6 +24545,61 @@ function verMaisVenda(id) {
   document.getElementById('modal-ver-mais').classList.add('show');
 }
 
+// Parcela de boleto dentro da venda: marcar como pago, multa, juros, vencimento e data de recebimento.
+function vmParcelaBoletoHtml(r, p, i, total) {
+  const st = boletoParcelaVencimentoStatus(p);
+  const pill = p.pago
+    ? `<span class="pill pill-green">Paga${p.dataRecebimento ? ' em ' + fmtDate(p.dataRecebimento) : ''}</span>`
+    : `<span class="pill pill-${st.cls}">${escapeHtml(st.phrase)}</span>`;
+  const idb = `vmb-${r.id}-${i}`;
+  const money = n => (Number(n) ? String(n).replace('.', ',') : '');
+  return `<div class="vm-parcela" style="border:1px solid var(--border,#E2E2E2);border-radius:12px;padding:10px 12px;margin-bottom:10px;">
+    <div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;"><strong>${total > 1 ? 'Parcela ' + (p.numero || (i + 1)) + ' de ' + total : 'Boleto'} — ${fmtBR(p.valor)}</strong>${pill}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px;">
+      <div style="min-width:0"><label class="form-label">Vencimento</label><input type="date" class="form-input" id="${idb}-venc" value="${escapeHtml(p.vencimento || '')}"></div>
+      <div style="min-width:0"><label class="form-label">Multa (R$)</label><input type="text" inputmode="decimal" class="form-input" id="${idb}-multa" value="${money(p.multa)}" placeholder="0,00" oninput="vmBoletoTotal('${r.id}',${i})"></div>
+      <div style="min-width:0"><label class="form-label">Juros (R$)</label><input type="text" inputmode="decimal" class="form-input" id="${idb}-juros" value="${money(p.juros)}" placeholder="0,00" oninput="vmBoletoTotal('${r.id}',${i})"></div>
+      <div style="min-width:0"><label class="form-label">Recebido em</label><input type="date" class="form-input" id="${idb}-receb" value="${escapeHtml(p.dataRecebimento || '')}"></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
+      <span class="form-help" id="${idb}-total" style="margin:0 auto 0 0;">${p.pago ? 'Total recebido' : 'Total a receber'}: <b>${fmtBR(boletoParcelaValorTotal(p))}</b></span>
+      ${p.pago
+        ? `<button type="button" class="btn btn-small" onclick="vmSalvarParcelaBoleto('${r.id}',${i},'desfazer')">Desfazer pagamento</button>`
+        : `<button type="button" class="btn btn-small btn-green" onclick="vmSalvarParcelaBoleto('${r.id}',${i},'pagar')">Marcar como pago</button>`}
+      <button type="button" class="btn btn-small btn-soft" onclick="vmSalvarParcelaBoleto('${r.id}',${i},'salvar')">Salvar</button>
+    </div>
+  </div>`;
+}
+function vmBoletoTotal(id, i) {
+  const r = findVendaAny(id); if (!r) return;
+  const p = saleBoletoParcelas(r)[i]; if (!p) return;
+  const g = s => document.getElementById(`vmb-${id}-${i}-${s}`);
+  const multa = parseMoneyValue(g('multa').value) || 0, juros = parseMoneyValue(g('juros').value) || 0;
+  const el = g('total');
+  if (el) el.innerHTML = `${p.pago ? 'Total recebido' : 'Total a receber'}: <b>${fmtBR(round2((Number(p.valor) || 0) + multa + juros))}</b>`;
+}
+let vmParcelaSalvando = false;
+async function vmSalvarParcelaBoleto(id, i, acao) {
+  if (vmParcelaSalvando) return;
+  const r = findVendaAny(id); if (!r) return;
+  const origem = state.vendasLojista.includes(r) ? 'vendasLojista' : 'vendas';
+  const parcelas = saleBoletoParcelas(r).map(p => ({ ...p }));
+  const p = parcelas[i]; if (!p) return;
+  const g = s => document.getElementById(`vmb-${id}-${i}-${s}`);
+  const multa = round2(parseMoneyValue(g('multa').value) || 0), juros = round2(parseMoneyValue(g('juros').value) || 0);
+  if (multa < 0 || juros < 0) { alert('Multa e juros não podem ser negativos.'); return; }
+  p.multa = multa; p.juros = juros;
+  p.vencimento = g('venc').value || null;
+  p.dataRecebimento = g('receb').value || null;
+  if (acao === 'pagar') { p.pago = true; if (!p.dataRecebimento) p.dataRecebimento = isoToday(); }
+  if (acao === 'desfazer') { p.pago = false; p.dataRecebimento = null; }
+  vmParcelaSalvando = true;
+  try {
+    const ok = await salvarParcelasBoleto(r, parcelas, origem);
+    if (ok !== false) renderVerMaisVenda(id);
+  } finally { vmParcelaSalvando = false; }
+}
+
 function renderVerMaisVenda(id) {
   const r = findVendaAny(id);
   if (!r) { closeVerMais(); return; }
@@ -24559,6 +24619,10 @@ function renderVerMaisVenda(id) {
       : `<div class="nf-actions"><button class="upload-icon boleto-button" onclick="document.getElementById('vm-boleto-${r.id}').click()" data-tip="Anexar o PDF do boleto nesta venda.">Anexar boleto</button><input type="file" id="vm-boleto-${r.id}" accept="application/pdf" style="display:none;" onchange="uploadBoletoSale('${r.id}', event).then(()=>renderVerMaisVenda('${r.id}'))"></div>`)
     : '';
 
+  const parcelasBoleto = pagamentoCanonico === 'Boleto' ? saleBoletoParcelas(r) : [];
+  const boletosParcelasHtml = parcelasBoleto.length
+    ? `<div class="vm-section"><div class="vm-section-title">Parcelas do boleto</div>${parcelasBoleto.map((p, i) => vmParcelaBoletoHtml(r, p, i, parcelasBoleto.length)).join('')}</div>`
+    : '';
   const revisaoHtml = r.revisaoCliente && Array.isArray(r.revisaoCandidatos)
     ? `<div class="vm-revisao">
         <span class="client-alert-badge">${r.revisaoCandidatos.length}</span>
@@ -24585,7 +24649,8 @@ function renderVerMaisVenda(id) {
     ${revisaoHtml}
     ${saleTemCartao(r) ? `<div class="vm-section"><div class="vm-section-title">Taxa de cartão</div><div class="nf-actions" style="flex-wrap:wrap;gap:8px;align-items:center;"><input type="text" inputmode="decimal" class="form-input" id="vm-taxa-cartao-${r.id}" placeholder="Ex: 12,50" value="${saleTaxaCartao(r) ? String(saleTaxaCartao(r)).replace('.', ',') : ''}" style="width:130px" onkeydown="if(event.key==='Enter'){salvarTaxaCartaoVenda('${r.id}')}"><button class="upload-icon nf-button-ok" onclick="salvarTaxaCartaoVenda('${r.id}')">Salvar taxa</button>${saleTaxaCartao(r) ? `<span class="note-number">Líquido recebido: ${fmtBR((Number(r.valor) || 0) - saleTaxaCartao(r))}</span>` : '<span class="form-help" style="margin:0">Sem taxa lançada.</span>'}</div></div>` : ''}
     <div class="vm-section"><div class="vm-section-title">Nota fiscal</div>${nfHtml}</div>
-    ${boletoHtml ? `<div class="vm-section"><div class="vm-section-title">Boleto</div>${boletoHtml}</div>` : ''}
+    ${boletosParcelasHtml}
+    ${boletoHtml ? `<div class="vm-section"><div class="vm-section-title">Boleto (PDF)</div>${boletoHtml}</div>` : ''}
     ${r.obs ? `<div class="vm-section"><div class="vm-section-title">Observações</div><div class="v">${escapeHtml(r.obs)}</div></div>` : ''}
     <div class="form-actions" style="margin-top:14px;">
       <button class="btn btn-small" onclick="printSaleLabelById('${r.id}')">Recibo</button>
@@ -31506,44 +31571,27 @@ function intelRenderOverview() {
     }
     return new Date(b.venda.data) - new Date(a.venda.data);
   });
-  const boletosPendentes = boletoLinhas.filter(l => !l.parcela.pago);
-  // Vendas que foram tiradas do bloco pelo ✕: ficam listadas aqui, com botão pra trazer de volta.
-  const boletosOcultos = vendasParaListasDashboard.filter(({ v }) => saleIsBoleto(v) && saleBoletoOculto(v));
-  const boletosOcultosHtml = boletosOcultos.length ? `<details style="margin-top:10px;font-size:12.5px;"><summary style="cursor:pointer;color:var(--text-2);">${boletosOcultos.length} venda${boletosOcultos.length === 1 ? '' : 's'} tirada${boletosOcultos.length === 1 ? '' : 's'} deste bloco — ver / mostrar de novo</summary><div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">${boletosOcultos.map(({ v, origem }) => {
-    const abertas = saleBoletoParcelas(v).filter(p => !p.pago).length;
-    return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><span>Venda ${escapeHtml(String(v.numeroVenda || ''))}${origem === 'vendasLojista' ? ' (lojista)' : ''} · ${escapeHtml(v.cliente || '—')} · ${fmtBR(Number(v.valor) || 0)}${abertas ? ' · <b>' + abertas + ' parcela' + (abertas === 1 ? '' : 's') + ' em aberto</b>' : ' · tudo pago'}</span><button class="btn btn-small" onclick="mostrarVendaBoleto('${v.id}','${origem}')">Mostrar de novo</button></div>`;
-  }).join('')}</div></details>` : '';
-  const boletoRowsHtml = boletoLinhas.map(l => {
-    const v = l.venda, parcela = l.parcela, idx = l.idx, origem = l.origem;
-    const origemAttr = attrJsString(origem);
-    const pago = parcela.pago;
-    const acaoPrincipal = pago
-      ? `<button class="btn btn-small" onclick="desfazerParcelaBoletoPago('${v.id}',${idx},${origemAttr})" data-tooltip="Voltar para pendente">Desfazer</button>`
-      : `<button class="btn btn-small" onclick="marcarParcelaBoletoPago('${v.id}',${idx},${origemAttr})">Marcar pago</button>`;
-    const extra = (Number(parcela.multa) || 0) || (Number(parcela.juros) || 0);
-    const valorCell = extra
-      ? `${fmtBR(boletoParcelaValorTotal(parcela))}<br><small style="color:var(--text-2,#8A8A8A);font-weight:400">${fmtBR(parcela.valor)} + multa/juros</small>`
-      : fmtBR(parcela.valor);
-    const recebidoOutroMes = pago && parcela.dataRecebimento && parcela.dataRecebimento.slice(0, 7) !== String(v.data || '').slice(0, 7);
-    const dataCell = recebidoOutroMes
-      ? `${fmtDate(v.data)}<br><small style="color:var(--text-2,#8A8A8A);font-weight:400">recebido ${fmtDate(parcela.dataRecebimento)}</small>`
-      : fmtDate(v.data);
+  // Bloco da Visão geral: só LEMBRETE dos boletos atrasados. Marcar como pago, multa e juros ficam dentro da venda ("Ver mais").
+  const hojeIsoBoleto = isoToday();
+  const atrasadosLinhas = [];
+  vendasParaListasDashboard.filter(({ v }) => saleIsBoleto(v)).forEach(({ v, origem }) => {
+    const parcelas = saleBoletoParcelas(v);
+    parcelas.forEach((parcela, idx) => {
+      if (!parcela.pago && parcela.vencimento && parcela.vencimento < hojeIsoBoleto) atrasadosLinhas.push({ venda: v, origem, parcela, idx, totalParcelas: parcelas.length });
+    });
+  });
+  atrasadosLinhas.sort((a, b) => (a.parcela.vencimento < b.parcela.vencimento ? -1 : (a.parcela.vencimento > b.parcela.vencimento ? 1 : 0)));
+  const boletoRowsHtml = atrasadosLinhas.map(l => {
+    const v = l.venda, parcela = l.parcela, idx = l.idx;
     const vencStatus = boletoParcelaVencimentoStatus(parcela);
-    const vencCell = parcela.vencimento
-      ? `${fmtDate(parcela.vencimento)}<br><span class="pill pill-${vencStatus.cls}" style="margin-top:2px">${escapeHtml(vencStatus.phrase)}</span>`
-      : '<span style="color:var(--text-2,#8A8A8A)">—</span>';
-    const lojistaTag = origem === 'vendasLojista' ? '<span class="pill pill-blue" style="margin-right:4px">Lojista</span>' : '';
-    const clienteCell = l.totalParcelas > 1
-      ? `${lojistaTag}${escapeHtml(v.cliente || '—')}<br><small style="color:var(--text-2,#8A8A8A);font-weight:400">parcela ${parcela.numero || (idx + 1)} de ${l.totalParcelas}</small>`
-      : `${lojistaTag}${escapeHtml(v.cliente || '—')}`;
-    const vencida = !pago && vencStatus.phrase.startsWith('Vencido');
-    return `<tr class="${vencida ? 'venda-boleto-vencida' : ''}" onclick="if(!event.target.closest('button')) abrirParcelaBoletoModal('${v.id}',${idx},${origemAttr})" style="cursor:pointer">
-      <td class="stack-title">${dataCell}</td>
-      <td data-label="Cliente">${clienteCell}</td>
-      <td data-label="Vencimento">${vencCell}</td>
-      <td class="num" data-label="Valor">${valorCell}</td>
-      <td data-label="Status">${pago ? '<span class="pill pill-green">Pago</span>' : '<span class="pill pill-amber">Pendente</span>'}</td>
-      <td class="stack-actions" data-label="Ação"><div class="stack-actions-row" style="display:flex;gap:6px;align-items:center;">${acaoPrincipal}<button class="btn btn-small" onclick="abrirVendaOrigem('${v.id}',${origemAttr})" data-tooltip="Abrir a venda original" aria-label="Abrir a venda original">Ver venda</button><button class="btn btn-small" onclick="ocultarVendaBoleto('${v.id}',${origemAttr})" data-tooltip="Tirar esta venda daqui" aria-label="Tirar esta venda daqui">✕</button></div></td>
+    const lojistaTag = l.origem === 'vendasLojista' ? '<span class="pill pill-blue" style="margin-right:4px">Lojista</span>' : '';
+    const parcelaTxt = l.totalParcelas > 1 ? `<br><small style="color:var(--text-2,#8A8A8A);font-weight:400">parcela ${parcela.numero || (idx + 1)} de ${l.totalParcelas}</small>` : '';
+    return `<tr class="venda-boleto-vencida" onclick="if(!event.target.closest('button')) verMaisVenda('${v.id}')" style="cursor:pointer">
+      <td class="stack-title">nº ${escapeHtml(String(v.numeroVenda || '—'))}<br><small style="color:var(--text-2,#8A8A8A);font-weight:400">${fmtDate(v.data)}</small></td>
+      <td data-label="Cliente">${lojistaTag}${escapeHtml(v.cliente || '—')}${parcelaTxt}</td>
+      <td data-label="Vencimento">${fmtDate(parcela.vencimento)}<br><span class="pill pill-red" style="margin-top:2px">${escapeHtml(vencStatus.phrase)}</span></td>
+      <td class="num" data-label="Valor">${fmtBR(parcela.valor)}</td>
+      <td class="stack-actions" data-label="Ação"><div class="stack-actions-row" style="display:flex;gap:6px;align-items:center;"><button class="btn btn-small" onclick="verMaisVenda('${v.id}')" data-tooltip="Abrir a venda para marcar como pago ou incluir multa e juros">Abrir venda</button></div></td>
     </tr>`;
   }).join('');
 
@@ -31591,18 +31639,13 @@ function intelRenderOverview() {
     </div>
     <div class="card data-card" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div><div class="card-title">Vendas em boleto</div><div class="card-sub">O valor só entra no faturamento depois de marcado como pago.</div></div>
+        <div><div class="card-title">Boletos atrasados</div><div class="card-sub">Lembrete dos boletos vencidos e ainda não pagos. Para marcar como pago ou incluir multa e juros, abra a venda.</div></div>
         <div style="display:flex;align-items:center;gap:8px;">
-          ${boletosPendentes.length ? (() => {
-            const vencidoCount = boletosPendentes.filter(l => boletoParcelaVencimentoStatus(l.parcela).cls === 'red').length;
-            if (vencidoCount) return `<span class="pill pill-red">${vencidoCount} vencido${vencidoCount === 1 ? '' : 's'}</span>`;
-            return `<span class="pill pill-amber">${boletosPendentes.length} pendente${boletosPendentes.length === 1 ? '' : 's'}</span>`;
-          })() : ''}
+          ${atrasadosLinhas.length ? `<span class="pill pill-red">${atrasadosLinhas.length} atrasado${atrasadosLinhas.length === 1 ? '' : 's'}</span>` : ''}
           <button type="button" class="card-collapse-btn" onclick="this.closest('.card').classList.toggle('is-collapsed')" aria-label="Minimizar">▾</button>
         </div>
       </div>
-      ${boletoLinhas.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Data</th><th>Cliente</th><th>Vencimento</th><th class="num">Valor</th><th>Status</th><th style="width:1%;white-space:nowrap">Ação</th></tr></thead><tbody>${boletoRowsHtml}</tbody></table></div>` : `<div class="intel-empty">Nenhuma venda em boleto registrada.</div>`}
-      ${boletosOcultosHtml}
+      ${atrasadosLinhas.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Vencimento</th><th class="num">Valor</th><th style="width:1%;white-space:nowrap">Ação</th></tr></thead><tbody>${boletoRowsHtml}</tbody></table></div>` : `<div class="intel-empty">Nenhum boleto atrasado. 👍</div>`}
     </div>
   `;
 }
