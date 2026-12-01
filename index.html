@@ -21111,7 +21111,7 @@ function finContasReceber() {
   const out = [];
   const origens = [['vendas', state.vendas || []], ['vendasLojista', state.vendasLojista || []]];
   origens.forEach(([origem, lista]) => lista.forEach(v => {
-    if (saleIsBoleto(v) && !saleBoletoOculto(v)) {
+    if (saleIsBoleto(v)) {
       saleBoletoParcelas(v).forEach((p, idx) => {
         if (p.pago) return;
         out.push({ tipo: 'boleto', origem, id: v.id, idx, quem: v.cliente || '—', det: 'Venda ' + (v.numeroVenda || '') + (saleBoletoParcelas(v).length > 1 ? ' · parcela ' + (p.numero || idx + 1) : ''), valor: boletoParcelaValorTotal(p), venc: p.vencimento || null });
@@ -28251,6 +28251,10 @@ function gsoAuditoria() {
   }); });
   add('boleto-vencido', 'alto', 'Boletos vencidos e não pagos', 'Parcelas que passaram do vencimento sem baixa de pagamento.', vencidas);
   add('boleto-vencendo', 'medio', 'Boletos vencendo em até 3 dias', 'Fique de olho — cobrar antes do vencimento evita atraso.', vencendo);
+  add('boleto-sem-vencimento', 'medio', 'Boletos sem data de vencimento', 'Sem a data o sistema não sabe quando cobrar. Abra a venda e informe o vencimento.',
+    vendas.filter(v => canonicalPayment(v.pagamento || '') === 'Boleto').flatMap(v => saleBoletoParcelas(v).filter(p => !p.pago && !p.vencimento).map(p => ({ txt: `Venda ${saudeId(v)} · ${v.cliente} · ${fmtBR(p.valor)} · sem vencimento` }))));
+  add('boleto-na-obs', 'medio', 'Venda cita boleto na observação, mas não está como boleto', 'Só aparece na Visão geral e no Financeiro o que está cadastrado como boleto na venda. Se existe um boleto a receber, ele precisa estar registrado.',
+    vendas.filter(v => dia(v) >= saudeDiasAtras(120) && canonicalPayment(v.pagamento || '') !== 'Boleto' && !saleHasPaymentForm(v, 'Boleto') && /\bboleto/i.test(v.obs || '')).slice(0, 25).map(v => ({ txt: `Venda ${saudeId(v)} · ${fmtDate(v.data)} · ${v.cliente} · ${fmtBR(v.valor)} · "${String(v.obs).slice(0, 70)}"` })));
   add('anotado-aberto', 'medio', 'Vendas "anotado" com saldo em aberto', 'Fiado ainda não quitado.',
     vendas.filter(v => saleIsAnotado(v) && saleAnotadoSaldoDevedor(v) > 0.01).map(v => ({ txt: `Venda ${saudeId(v)} · ${v.cliente} · falta receber ${fmtBR(saleAnotadoSaldoDevedor(v))}` })));
   add('sem-pagamento', 'medio', 'Vendas sem forma de pagamento', 'Sem a forma de pagamento o financeiro (boletos, taxas, fiscal) não fecha certo.',
@@ -31557,20 +31561,6 @@ function intelRenderOverview() {
     ...state.vendas.map(v => ({ v, origem: 'vendas' })),
     ...state.vendasLojista.map(v => ({ v, origem: 'vendasLojista' }))
   ];
-  const boletoLinhas = [];
-  vendasParaListasDashboard.filter(({ v }) => saleIsBoleto(v) && !saleBoletoOculto(v)).forEach(({ v, origem }) => {
-    const parcelas = saleBoletoParcelas(v);
-    parcelas.forEach((parcela, idx) => boletoLinhas.push({ venda: v, origem, parcela, idx, totalParcelas: parcelas.length }));
-  });
-  boletoLinhas.sort((a, b) => {
-    const pagoA = a.parcela.pago ? 1 : 0, pagoB = b.parcela.pago ? 1 : 0;
-    if (pagoA !== pagoB) return pagoA - pagoB;
-    if (!pagoA) {
-      const vencA = a.parcela.vencimento, vencB = b.parcela.vencimento;
-      if (vencA && vencB && vencA !== vencB) return new Date(vencA) - new Date(vencB);
-    }
-    return new Date(b.venda.data) - new Date(a.venda.data);
-  });
   // Bloco da Visão geral: só LEMBRETE dos boletos em aberto (atrasados primeiro, depois os a vencer). Marcar como pago, multa e juros ficam dentro da venda ("Ver mais").
   const hojeIsoBoleto = isoToday();
   const atrasadosLinhas = [];
