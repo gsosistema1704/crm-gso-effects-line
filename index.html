@@ -11273,6 +11273,44 @@ body.theme-dark .calc-unit-line { border-color: var(--crm-border, #3C3C3C); }
     flex: 1 1 260px !important;
     min-width: 240px !important;
   }
+  /* Lojistas: período "De ... até ..." numa linha só, dentro de uma caixa (igual à aba Vendas). */
+  #view-lojista .filter-panel.lojista .filter-date-range {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center;
+    gap: 6px;
+    flex: 0 1 330px !important;
+    min-width: 290px !important;
+    height: 40px;
+    background: var(--surface, #fff);
+    border: 1px solid var(--line-strong, #d9dce1);
+    border-radius: 8px;
+    padding: 0 10px;
+  }
+  #view-lojista .filter-panel.lojista .filter-date-range span {
+    font-size: 11px;
+    color: var(--text-2, #6b7280);
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  #view-lojista .filter-panel.lojista .filter-date-range input[type="date"] {
+    flex: 1 1 0 !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    height: 34px;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 2px !important;
+    margin: 0 !important;
+  }
+  @media (max-width: 760px) {
+    #view-lojista .filter-panel.lojista .filter-date-range {
+      flex-basis: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+    }
+  }
   #view-vendas .filter-panel .filter-revisar-toggle,
   #view-vendas .filter-panel .btn,
   #view-clientes .filter-panel.clients .btn,
