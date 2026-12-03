@@ -11312,6 +11312,7 @@ body.theme-dark .calc-unit-line { border-color: var(--crm-border, #3C3C3C); }
     }
   }
   #view-vendas .filter-panel .filter-revisar-toggle,
+  #view-lojista .filter-panel.lojista .filter-revisar-toggle,
   #view-vendas .filter-panel .btn,
   #view-clientes .filter-panel.clients .btn,
   #view-lojista .filter-panel.lojista .btn {
@@ -12612,6 +12613,10 @@ body.theme-dark #view-laboratorio .btn-amber { background: rgba(216, 168, 68, .1
           <option value="com">Com NF</option>
           <option value="sem">Sem NF</option>
         </select>
+        <label class="filter-revisar-toggle" title="Mostrar só as vendas que estão unificadas com outra compra">
+          <input type="checkbox" id="filterUnificadas" onchange="renderVendas()">
+          <span>Unificadas</span>
+        </label>
         <label class="filter-revisar-toggle" id="filterRevisarLabel" title="Mostrar só vendas com cliente ambíguo, pendente de revisão">
           <input type="checkbox" id="filterRevisar" onchange="renderVendas()">
           <span>Revisar</span>
@@ -12699,6 +12704,10 @@ body.theme-dark #view-laboratorio .btn-amber { background: rgba(216, 168, 68, .1
                 <option value="com">Com NF</option>
                 <option value="sem">Sem NF</option>
               </select>
+              <label class="filter-revisar-toggle" title="Mostrar só as vendas que estão unificadas com outra compra">
+                <input type="checkbox" id="filterUnificadasLojista" onchange="renderVendasLojista()">
+                <span>Unificadas</span>
+              </label>
               <button class="btn btn-soft" onclick="limparFiltrosLojista()">Limpar</button>
             </div>
 
@@ -23119,6 +23128,8 @@ function limparFiltrosVendas() {
   });
   const filtroRevisar = document.getElementById('filterRevisar');
   if (filtroRevisar) filtroRevisar.checked = false;
+  const filtroUnificadas = document.getElementById('filterUnificadas');
+  if (filtroUnificadas) filtroUnificadas.checked = false;
   renderVendas();
 }
 
@@ -23199,15 +23210,17 @@ function renderVendas() {
   if (nfFiltro === 'com') rows = rows.filter(saleHasNf);
   if (nfFiltro === 'sem') rows = rows.filter(r => !saleHasNf(r));
   if (revisarFiltro) rows = rows.filter(r => r.revisaoCliente);
+  const unificadasFiltro = Boolean(document.getElementById('filterUnificadas')?.checked);
+  if (unificadasFiltro) rows = rows.filter(saleEstaUnificada);
   if (dashboardSalesQuickFilter === 'hoje') rows = rows.filter(r => dashboardDateKey(r.data) === dashboardDateKey(new Date()));
   if (dashboardSalesQuickFilter === 'sem_boleto') rows = rows.filter(r => canonicalPayment(r.pagamento || '') === 'Boleto' && !dashboardHasSaleFile(r, 'boleto'));
 
-  const pageSignature = gsoPaginationSignature([term, dataFiltro, dataFiltroAte, ano, produtoFiltro, aromaFiltro, pagamentoFiltro, vendedorFiltro, tipoVendaFiltro, nfFiltro, revisarFiltro, dashboardSalesQuickFilter, rows.length]);
+  const pageSignature = gsoPaginationSignature([term, dataFiltro, dataFiltroAte, ano, produtoFiltro, aromaFiltro, pagamentoFiltro, vendedorFiltro, tipoVendaFiltro, nfFiltro, revisarFiltro, unificadasFiltro, dashboardSalesQuickFilter, rows.length]);
   const pageInfo = gsoPaginateRows('vendas', rows, pageSignature);
   const tbody = document.getElementById('vendasTable');
   if (rows.length === 0) {
     gsoClearPagination('vendasPagination');
-    tbody.innerHTML = '<tr><td colspan="10" class="table-empty">Nenhuma venda registrada ainda</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="10" class="table-empty">${unificadasFiltro ? 'Nenhuma venda unificada neste filtro. Para unificar, abra uma venda em "Ver mais".' : 'Nenhuma venda registrada ainda'}</td></tr>`;
     return;
   }
   gsoRenderPagination('vendasPagination', 'vendas', pageInfo);
@@ -23936,6 +23949,8 @@ function limparFiltrosLojista() {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
+  const filtroUnificadas = document.getElementById('filterUnificadasLojista');
+  if (filtroUnificadas) filtroUnificadas.checked = false;
   renderVendasLojista();
 }
 
@@ -23982,10 +23997,12 @@ function renderVendasLojista() {
   const nfFiltroLoj = document.getElementById('filterNFLojista')?.value || '';
   if (nfFiltroLoj === 'com') rows = rows.filter(saleHasNf);
   if (nfFiltroLoj === 'sem') rows = rows.filter(r => !saleHasNf(r));
+  const unificadasFiltroLoj = Boolean(document.getElementById('filterUnificadasLojista')?.checked);
+  if (unificadasFiltroLoj) rows = rows.filter(saleEstaUnificada);
   const tbody = document.getElementById('lojistaTable');
   if (!tbody) return;
   if (rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="table-empty">Nenhuma venda para lojista registrada ainda</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="10" class="table-empty">${unificadasFiltroLoj ? 'Nenhuma venda unificada neste filtro. Para unificar, abra uma venda em "Ver mais".' : 'Nenhuma venda para lojista registrada ainda'}</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map(r => {
@@ -24688,6 +24705,7 @@ function verMaisVenda(id) {
    num total só, para organizar o pagamento. O pagamento registrado no total é distribuído nas compras em aberto, da mais
    antiga para a mais nova, e entra no faturamento no dia informado. */
 function saleGrupoId(v) { return v?.pagamentoDetalhes?.grupo || null; }
+function saleEstaUnificada(v) { const g = saleGrupoId(v); return Boolean(g) && saleGrupoVendas(g).length >= 2; }
 function saleOrigemDe(v) { return state.vendasLojista.includes(v) ? 'vendasLojista' : 'vendas'; }
 function saleGrupoVendas(gid) {
   if (!gid) return [];
