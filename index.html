@@ -14060,7 +14060,7 @@ body.theme-dark #view-laboratorio .btn-amber { background: rgba(216, 168, 68, .1
         <div class="form-row form-r2">
           <div>
             <label class="form-label">Data</label>
-            <input type="date" class="form-input" id="f-data">
+            <input type="date" class="form-input" id="f-data" onchange="pagDatasSeguirVenda()">
           </div>
           <div>
             <label class="form-label" id="f-cliente-label">Cliente</label>
@@ -14221,11 +14221,19 @@ body.theme-dark #view-laboratorio .btn-amber { background: rgba(216, 168, 68, .1
           </div>
         </div>
 
+        <div class="form-row" id="f-data-pag-row">
+          <div>
+            <label class="form-label" id="f-data-pag-label">Dia do pagamento</label>
+            <input type="date" class="form-input" id="f-data-pag" style="max-width:220px" oninput="this.dataset.manual='1'" onchange="if(pagDivAtivo())pagDivAtualizar()">
+            <div class="form-help" id="f-data-pag-help"></div>
+          </div>
+        </div>
+
         <div class="form-row" id="f-pag-div-wrap" style="margin-top:-6px">
           <div>
             <button type="button" class="btn btn-small btn-soft" id="f-pag-div-btn" onclick="togglePagamentoDividido()">+ Dividir em mais de uma forma de pagamento</button>
             <div id="f-pag-div-box" class="hidden" style="margin-top:10px">
-              <div class="form-help" style="margin:0 0 8px">A forma escolhida acima fica com o que sobrar. Adicione abaixo as outras formas e quanto o cliente pagou em cada uma (ex.: metade no Pix e metade em dinheiro).</div>
+              <div class="form-help" style="margin:0 0 8px">A forma escolhida acima fica com o que sobrar. Adicione abaixo as outras formas, quanto foi em cada uma e o <b>dia em que foi pago</b>. Sem data (ou "Anotado") = ainda não recebido: só entra no faturamento quando o dia for informado.</div>
               <div id="f-pag-div-linhas" style="display:flex;flex-direction:column;gap:8px"></div>
               <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap">
                 <button type="button" class="btn btn-small" onclick="pagDivAddLinha()">+ Outra forma</button>
@@ -18765,11 +18773,22 @@ function paymentDisplay(venda) {
   return venda && venda.doAlexandre ? t + ' · Alexandre (ficha)' : t;
 }
 function paymentDisplayBase(venda) {
+  const payment = canonicalPayment(venda.pagamento || '');
+  const temDia = payment && payment !== 'Boleto' && !/mercado\s*livre/i.test(venda.pagamento || '') && !venda.doAlexandre && typeof salePartesPagamento === 'function';
+  const partes = temDia ? salePartesPagamento(venda) : null;
+  if (partes && partes.length >= 2) {
+    const depois = saleDivisaoDatada(venda) ? saleAnotadoRegistrados(venda) : [];
+    const quitadoDepois = depois.length > 0 && saleAnotadoQuitado(venda);
+    const diaQuitou = quitadoDepois ? depois.map(p => p.data).sort().pop() : '';
+    let txt = partes.map(p => { const f = canonicalPayment(p.forma || '') || p.forma; return `${f}${f === 'Crédito' && p.parcelas ? ' ' + p.parcelas + 'x' : ''} ${fmtBR(p.valor)} (${saleParteSemReceber(p) ? (quitadoDepois ? 'pago ' + fmtDate(diaQuitou) : 'a receber') : 'pago ' + fmtDate(p.data)})`; }).join(' + ');
+    if (depois.length && !quitadoDepois) txt += ` · falta ${fmtBR(saleAnotadoSaldoDevedor(venda))}`;
+    return txt;
+  }
   if (typeof saleIsSplitPayment === 'function' && saleIsSplitPayment(venda)) {
     return salePaymentParts(venda).map(p => `${p.forma}${p.forma === 'Crédito' && p.parcelas ? ' ' + p.parcelas + 'x' : ''} ${fmtBR(p.valor)}`).join(' + ');
   }
-  const payment = canonicalPayment(venda.pagamento || '');
-  if (payment === 'Crédito' && venda.pagamentoDetalhes?.parcelas) return `${payment} · ${venda.pagamentoDetalhes.parcelas}x`;
+  const diaPago = partes && partes.length === 1 && partes[0].data ? ` · pago ${fmtDate(partes[0].data)}` : '';
+  if (payment === 'Crédito' && venda.pagamentoDetalhes?.parcelas) return `${payment} · ${venda.pagamentoDetalhes.parcelas}x${diaPago}`;
   if (payment === 'Boleto') {
     const parcelas = saleBoletoParcelas(venda);
     const pagas = parcelas.filter(p => p && p.pago).length;
@@ -18780,10 +18799,11 @@ function paymentDisplayBase(venda) {
     return base;
   }
   if (payment === 'Anotado') {
-    if (typeof saleAnotadoQuitado === 'function' && saleAnotadoQuitado(venda)) return `${payment} · quitado`;
-    if (typeof saleAnotadoSaldoDevedor === 'function') return `${payment} · saldo ${fmtBR(saleAnotadoSaldoDevedor(venda))}`;
+    const ultimo = typeof saleAnotadoPagamentos === 'function' ? saleAnotadoPagamentos(venda).map(p => p.data).filter(Boolean).sort().pop() : null;
+    if (typeof saleAnotadoQuitado === 'function' && saleAnotadoQuitado(venda)) return `${payment} · quitado${ultimo ? ' em ' + fmtDate(ultimo) : ''}`;
+    if (typeof saleAnotadoSaldoDevedor === 'function') return `${payment} · saldo ${fmtBR(saleAnotadoSaldoDevedor(venda))}${ultimo ? ' · último pago ' + fmtDate(ultimo) : ''}`;
   }
-  return payment || venda.pagamento || '—';
+  return (payment || venda.pagamento || '—') + diaPago;
 }
 function nameKey(value) {
   return String(value || '')
@@ -22161,12 +22181,67 @@ function saleBoletoPago(venda) {
 // "Anotado" — venda que fica pendente até ser paga, podendo ser paga aos poucos, em datas
 // diferentes (ex.: metade num mês, o resto no mês seguinte). Cada pagamento registrado entra
 // no faturamento no mês em que ele foi feito — nunca no mês da venda em si.
-function saleIsAnotado(venda) {
-  return canonicalPayment(venda?.pagamento || '') === 'Anotado';
+/* ---------- Dia do pagamento ----------
+   pagamentoDetalhes.dataPagamento: venda de uma forma só paga num dia diferente do dia da venda.
+   pagamentoDetalhes.divisao[i].data + datasPorForma: pagamento dividido, cada parte com o dia em que foi paga
+   (sem data = ainda não recebida; entra no faturamento só quando o dia for informado). */
+function saleDivisaoDatada(venda) {
+  const pd = venda?.pagamentoDetalhes;
+  return Boolean(pd?.datasPorForma && Array.isArray(pd.divisao) && pd.divisao.length >= 2);
 }
-function saleAnotadoPagamentos(venda) {
+function saleParteSemReceber(parte) { return !parte.data || canonicalPayment(parte.forma || '') === 'Anotado'; }
+function saleDivisaoPagas(venda) {
+  if (!saleDivisaoDatada(venda)) return [];
+  return venda.pagamentoDetalhes.divisao.filter(d => !saleParteSemReceber(d) && Number(d.valor) > 0).map(d => ({ data: d.data, valor: Number(d.valor), forma: d.forma, daDivisao: true }));
+}
+function saleDivisaoPendente(venda) {
+  if (!saleDivisaoDatada(venda)) return 0;
+  return round2(venda.pagamentoDetalhes.divisao.filter(saleParteSemReceber).reduce((s, d) => s + (Number(d.valor) || 0), 0));
+}
+// Partes do pagamento de uma venda (que não é boleto nem Mercado Livre): [{ forma, valor, data, parcelas }].
+// Devolve null quando os recebimentos antigos não cabem no valor da venda (ficam como estão).
+function salePartesPagamento(venda) {
+  const pd = venda?.pagamentoDetalhes || {};
+  const dia = String(venda?.data || '').slice(0, 10);
+  const valor = round2(Number(venda?.valor) || 0);
+  const div = Array.isArray(pd.divisao) && pd.divisao.length >= 2 ? pd.divisao : null;
+  const anotado = canonicalPayment(venda?.pagamento || '') === 'Anotado';
+  const recs = (Array.isArray(pd.recebimentos) ? pd.recebimentos : []).filter(r => r && r.data && Number(r.valor));
+  if (recs.length) {
+    const total = round2(recs.reduce((s, r) => s + Number(r.valor), 0));
+    if (total > valor + 0.01 || recs.some(r => Number(r.valor) < 0)) return null;
+    if (div && div.length === recs.length) {
+      const livres = recs.slice();
+      const casadas = div.map(d => { const i = livres.findIndex(r => Math.abs(Number(r.valor) - Number(d.valor)) < 0.01); return i < 0 ? null : { ...d, data: livres.splice(i, 1)[0].data }; });
+      if (casadas.every(Boolean)) return casadas;
+    }
+    const forma = anotado ? 'Pix Chave' : (venda.pagamento || 'Dinheiro');
+    const partes = recs.map(r => ({ forma, valor: round2(Number(r.valor)), data: r.data }));
+    const falta = round2(valor - total);
+    if (falta > 0.009) partes.push({ forma: 'Anotado', valor: falta, data: null });
+    return partes;
+  }
+  if (div) return div.map(d => ({ ...d, data: pd.datasPorForma ? (d.data || null) : dia }));
+  if (anotado) return [{ forma: 'Anotado', valor, data: null }];
+  return [{ forma: venda?.pagamento || '', valor, data: pd.dataPagamento || dia }];
+}
+// Quanto desta venda já foi recebido (cartões "hoje" da Visão geral).
+function saleValorRecebidoVenda(venda) {
+  if (saleIsBoleto(venda)) return saleBoletoValorRecebido(venda);
+  if (saleDivisaoDatada(venda)) return round2(saleRevenueEntries(venda).reduce((s, e) => s + e.valor, 0));
+  return Number(venda?.valor) || 0;
+}
+function saleIsAnotado(venda) {
+  return canonicalPayment(venda?.pagamento || '') === 'Anotado' || saleDivisaoPendente(venda) > 0.009;
+}
+// Pagamentos registrados depois (botão "Registrar pagamento").
+function saleAnotadoRegistrados(venda) {
   const lista = venda?.pagamentoDetalhes?.anotadoPagamentos;
   return Array.isArray(lista) ? lista : [];
+}
+// Tudo que já entrou: partes pagas do pagamento dividido + o que foi registrado depois.
+function saleAnotadoPagamentos(venda) {
+  return [...saleDivisaoPagas(venda), ...saleAnotadoRegistrados(venda)];
 }
 function saleAnotadoTotalPago(venda) {
   return round2(saleAnotadoPagamentos(venda).reduce((sum, p) => sum + (Number(p.valor) || 0), 0));
@@ -22200,6 +22275,7 @@ function saleIsAlexandre(venda) { return Boolean(venda && venda.doAlexandre); }
 function saleCountsInRevenue(venda) {
   if (saleIsML(venda) || saleIsAlexandre(venda)) return false;
   if (saleIsBoleto(venda)) return saleBoletoParcelas(venda).some(p => p && p.pago);
+  if (saleDivisaoDatada(venda)) return saleDivisaoPagas(venda).length > 0;
   if (saleIsAnotado(venda)) return false; // conta via saleRevenueEntries, por pagamento — nunca como valor único
   return true;
 }
@@ -22224,11 +22300,14 @@ function saleRevenueEntries(venda) {
       .map(p => ({ data: p.dataRecebimento || p.vencimento, valor: boletoParcelaValorTotal(p), parcela: p.numero, de: todas.length, vencimento: p.vencimento || null }))
       .filter(e => e.valor);
   }
-  if (saleIsAnotado(venda)) {
+  const diaVenda = String(venda?.data || '').slice(0, 10);
+  if (saleDivisaoDatada(venda) || saleIsAnotado(venda)) {
     return saleAnotadoPagamentos(venda)
       .filter(p => p && p.data && (Number(p.valor) || 0) !== 0)
-      .map(p => ({ data: p.data, valor: Number(p.valor) || 0 }));
+      .map(p => ({ data: p.data, valor: Number(p.valor) || 0, manual: Boolean(p.daDivisao && p.data !== diaVenda) }));
   }
+  const dataPagamento = venda?.pagamentoDetalhes?.dataPagamento;
+  if (dataPagamento) return [{ data: dataPagamento, valor: Number(venda?.valor) || 0, manual: dataPagamento !== diaVenda }];
   return [{ data: venda?.data, valor: Number(venda?.valor) || 0 }];
 }
 // Valor final do boleto já somando multa/juros manuais de todas as parcelas — é esse
@@ -22438,11 +22517,12 @@ function anRenderPagamentos(venda, origem) {
     lista.innerHTML = '<div class="form-help">Nenhum pagamento registrado ainda.</div>';
     return;
   }
+  const naVenda = saleDivisaoPagas(venda).length;
   lista.innerHTML = pagamentos.map((p, idx) => `
     <div class="an-pagamento-row">
       <span>${fmtDate(p.data)}</span>
       <span class="num">${fmtBR(p.valor)}</span>
-      <button type="button" class="btn btn-small btn-danger" onclick="removerPagamentoAnotado('${venda.id}', ${idx}, ${attrJsString(origem || 'vendas')})" data-tooltip="Remover este pagamento">Remover</button>
+      ${idx < naVenda ? `<span class="form-help" style="margin:0">${escapeHtml(p.forma || '')} · na venda</span>` : `<button type="button" class="btn btn-small btn-danger" onclick="removerPagamentoAnotado('${venda.id}', ${idx - naVenda}, ${attrJsString(origem || 'vendas')})" data-tooltip="Remover este pagamento">Remover</button>`}
     </div>
   `).join('');
 }
@@ -22474,7 +22554,7 @@ async function adicionarPagamentoAnotado() {
   const data = perguntarDataRecebimento('Em que dia este pagamento de ' + fmtBR(valor) + ' foi recebido?\n\nEle entra no faturamento do mês dessa data.\nUse dd/mm/aaaa.', dataPadrao);
   if (!data) return;
   document.getElementById('an-novo-data').value = data;
-  const pagamentos = [...saleAnotadoPagamentos(venda), { valor: round2(valor), data }];
+  const pagamentos = [...saleAnotadoRegistrados(venda), { valor: round2(valor), data }];
   const ok = await salvarPagamentosAnotado(venda, pagamentos, origem);
   if (!ok) return;
   document.getElementById('an-novo-valor').value = '';
@@ -22484,7 +22564,7 @@ async function removerPagamentoAnotado(vendaId, idx, origem) {
   const venda = saleArrayByOrigem(origem).find(v => String(v.id) === String(vendaId));
   if (!venda) return;
   if (!confirm('Remover este pagamento?')) return;
-  const pagamentos = saleAnotadoPagamentos(venda).filter((_, i) => i !== idx);
+  const pagamentos = saleAnotadoRegistrados(venda).filter((_, i) => i !== idx);
   const ok = await salvarPagamentosAnotado(venda, pagamentos, origem);
   if (!ok) return;
   anRenderPagamentos(venda, origem);
@@ -22771,7 +22851,7 @@ function renderDash() {
   // Toda venda de hoje conta na quantidade (o produto já saiu do estoque), mas o valor
   // faturado só entra quando o boleto/anotado for de fato recebido.
   const vendasHojeComReceita = vendasHoje.filter(saleCountsInRevenue);
-  const valorHoje = vendasHojeComReceita.reduce((sum, venda) => sum + (saleIsBoleto(venda) ? saleBoletoValorRecebido(venda) : Number(venda.valor || 0)), 0);
+  const valorHoje = vendasHojeComReceita.reduce((sum, venda) => sum + saleValorRecebidoVenda(venda), 0);
   const ticketHoje = vendasHojeComReceita.length ? valorHoje / vendasHojeComReceita.length : 0;
 
   const finance = dashboardFinanceStats();
@@ -24545,6 +24625,74 @@ function verMaisVenda(id) {
   document.getElementById('modal-ver-mais').classList.add('show');
 }
 
+// Dia do pagamento dentro da venda (tudo que não é boleto nem Mercado Livre; boleto tem a própria seção).
+function vmDiasPagamentoHtml(r) {
+  const pagamento = canonicalPayment(r.pagamento || '');
+  if (pagamento === 'Boleto' || /mercado\s*livre/i.test(r.pagamento || '') || r.doAlexandre) return '';
+  const partes = salePartesPagamento(r);
+  if (!partes) return '';
+  const soAnotado = partes.length === 1 && saleParteSemReceber(partes[0]) && pagamento === 'Anotado';
+  const linhas = soAnotado ? '' : partes.map((p, i) => {
+    const anotada = canonicalPayment(p.forma || '') === 'Anotado';
+    const pendente = saleParteSemReceber(p);
+    return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:center;margin-bottom:8px;">
+      <div style="min-width:0"><strong>${escapeHtml(canonicalPayment(p.forma || '') || p.forma || 'Pagamento')}</strong> — ${fmtBR(p.valor)}</div>
+      <div style="min-width:0"><label class="form-label" style="margin:0">Pago em</label><input type="date" class="form-input" id="vmd-${r.id}-${i}" value="${escapeHtml(anotada ? '' : (p.data || ''))}" ${anotada ? 'disabled' : ''}></div>
+      <div><span class="pill ${pendente && !(saleAnotadoRegistrados(r).length && saleAnotadoQuitado(r)) ? 'pill-amber' : 'pill-green'}">${pendente ? (saleAnotadoRegistrados(r).length && saleAnotadoQuitado(r) ? 'Pago depois' : 'A receber') : 'Pago em ' + fmtDate(p.data)}</span></div>
+    </div>`;
+  }).join('');
+  const temSaldo = saleIsAnotado(r);
+  const registrados = saleAnotadoRegistrados(r);
+  const lista = (soAnotado || saleDivisaoDatada(r)) && registrados.length
+    ? `<div class="form-help" style="margin:0 0 8px">Registrado depois: ${registrados.map(p => `<b>${fmtBR(p.valor)}</b> em ${fmtDate(p.data)}`).join(' · ')}</div>` : '';
+  const resumo = temSaldo ? `<span class="form-help" style="margin:0 auto 0 0">Já recebido: <b>${fmtBR(saleAnotadoTotalPago(r))}</b> · falta: <b>${fmtBR(Math.max(0, saleAnotadoSaldoDevedor(r)))}</b></span>` : '';
+  const origem = state.vendasLojista.includes(r) ? 'vendasLojista' : 'vendas';
+  return `<div class="vm-section"><div class="vm-section-title">Dia do pagamento</div>${linhas}${lista}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${resumo}
+      ${temSaldo ? `<button type="button" class="btn btn-small btn-green" onclick="closeVerMais();abrirAnotadoModal('${r.id}','${origem}')">Registrar pagamento</button>` : ''}
+      ${soAnotado ? '' : `<button type="button" class="btn btn-small btn-soft" onclick="vmSalvarDiasPagamento('${r.id}')">Salvar datas</button>`}
+    </div></div>`;
+}
+async function vmSalvarDiasPagamento(id) {
+  if (vmParcelaSalvando) return;
+  const r = findVendaAny(id); if (!r) return;
+  const origem = state.vendasLojista.includes(r) ? 'vendasLojista' : 'vendas';
+  const partes = salePartesPagamento(r); if (!partes) return;
+  const novas = partes.map((p, i) => {
+    const campo = document.getElementById(`vmd-${id}-${i}`);
+    return { ...p, data: campo && !campo.disabled ? (campo.value || null) : null };
+  });
+  const dia = String(r.data || '').slice(0, 10);
+  const pd = { ...(r.pagamentoDetalhes || {}) };
+  delete pd.recebimentos; delete pd.dataPagamento;
+  if (novas.length >= 2) {
+    pd.divisao = novas.map(p => ({ forma: p.forma, valor: p.valor, ...(p.parcelas ? { parcelas: p.parcelas } : {}), data: p.data }));
+    pd.datasPorForma = true;
+  } else {
+    if (!novas[0].data) { alert('Informe o dia do pagamento. Se a venda ainda não foi paga, mude a forma de pagamento para "Anotado" em Editar.'); return; }
+    if (novas[0].data !== dia) pd.dataPagamento = novas[0].data;
+  }
+  // O mesmo dinheiro não pode contar duas vezes: o que já foi registrado depois precisa caber no que continua sem data.
+  const registradoDepois = saleAnotadoRegistrados(r).reduce((s, p) => s + (Number(p.valor) || 0), 0);
+  if (novas.length >= 2 && saleDivisaoDatada(r) && registradoDepois > novas.filter(saleParteSemReceber).reduce((s, p) => s + (Number(p.valor) || 0), 0) + 0.01) {
+    alert('Esse valor já tem um pagamento registrado depois. Se o dia estiver errado, remova o registro em "Registrar pagamento" antes de informar a data aqui, para não contar duas vezes.');
+    return;
+  }
+  vmParcelaSalvando = true;
+  try {
+    const client = requireSupabaseSession(); if (!client) return;
+    const anterior = r.pagamentoDetalhes;
+    r.pagamentoDetalhes = pd;
+    const row = saleToRow(r);
+    const { error } = await client.from(saleTableByOrigem(origem)).update({ metadata: row.metadata }).eq('id', id);
+    if (error) { r.pagamentoDetalhes = anterior; alert('Não consegui salvar o dia do pagamento: ' + error.message); return; }
+    try { localStorage.setItem(saleLocalStorageKeyByOrigem(origem), JSON.stringify(saleArrayByOrigem(origem))); } catch (e) {}
+    saleRerenderByOrigem(origem);
+    renderVerMaisVenda(id);
+    avisoRapido('✅ Dia do pagamento salvo.');
+  } finally { vmParcelaSalvando = false; }
+}
+
 // Parcela de boleto dentro da venda: marcar como pago, multa, juros, vencimento e data de recebimento.
 function vmParcelaBoletoHtml(r, p, i, total) {
   const st = boletoParcelaVencimentoStatus(p);
@@ -24623,6 +24771,7 @@ function renderVerMaisVenda(id) {
   const boletosParcelasHtml = parcelasBoleto.length
     ? `<div class="vm-section"><div class="vm-section-title">Parcelas do boleto</div>${parcelasBoleto.map((p, i) => vmParcelaBoletoHtml(r, p, i, parcelasBoleto.length)).join('')}</div>`
     : '';
+  const diasPagamentoHtml = vmDiasPagamentoHtml(r);
   const revisaoHtml = r.revisaoCliente && Array.isArray(r.revisaoCandidatos)
     ? `<div class="vm-revisao">
         <span class="client-alert-badge">${r.revisaoCandidatos.length}</span>
@@ -24649,6 +24798,7 @@ function renderVerMaisVenda(id) {
     ${revisaoHtml}
     ${saleTemCartao(r) ? `<div class="vm-section"><div class="vm-section-title">Taxa de cartão</div><div class="nf-actions" style="flex-wrap:wrap;gap:8px;align-items:center;"><input type="text" inputmode="decimal" class="form-input" id="vm-taxa-cartao-${r.id}" placeholder="Ex: 12,50" value="${saleTaxaCartao(r) ? String(saleTaxaCartao(r)).replace('.', ',') : ''}" style="width:130px" onkeydown="if(event.key==='Enter'){salvarTaxaCartaoVenda('${r.id}')}"><button class="upload-icon nf-button-ok" onclick="salvarTaxaCartaoVenda('${r.id}')">Salvar taxa</button>${saleTaxaCartao(r) ? `<span class="note-number">Líquido recebido: ${fmtBR((Number(r.valor) || 0) - saleTaxaCartao(r))}</span>` : '<span class="form-help" style="margin:0">Sem taxa lançada.</span>'}</div></div>` : ''}
     <div class="vm-section"><div class="vm-section-title">Nota fiscal</div>${nfHtml}</div>
+    ${diasPagamentoHtml}
     ${boletosParcelasHtml}
     ${boletoHtml ? `<div class="vm-section"><div class="vm-section-title">Boleto (PDF)</div>${boletoHtml}</div>` : ''}
     ${r.obs ? `<div class="vm-section"><div class="vm-section-title">Observações</div><div class="v">${escapeHtml(r.obs)}</div></div>` : ''}
@@ -29237,11 +29387,16 @@ function initEditVenda(id) {
   updateProductSelectOptions();
   updateProductSizeOptions();
   pagDivReset();
-  const divSalva = venda.pagamentoDetalhes?.divisao;
+  // Carrega as partes do pagamento com o dia de cada uma (inclui recebimentos registrados antes).
+  const partesSalvas = ['Boleto', 'Mercado Livre'].includes(venda.pagamento) ? null : salePartesPagamento(venda);
+  const divSalva = partesSalvas && partesSalvas.length >= 2 ? partesSalvas : (['Boleto', 'Mercado Livre'].includes(venda.pagamento) ? venda.pagamentoDetalhes?.divisao : null);
+  pagDefinirDataPrincipal(partesSalvas ? (partesSalvas[0].data || (partesSalvas.length >= 2 ? '' : undefined)) : undefined);
   if (Array.isArray(divSalva) && divSalva.length >= 2) {
+    const formaPrincipal = divSalva[0].forma;
+    if (formaPrincipal && Array.from(document.getElementById('f-pag').options).some(o => o.value === formaPrincipal)) document.getElementById('f-pag').value = formaPrincipal;
     togglePagamentoDividido(true);
     document.getElementById('f-pag-div-linhas').innerHTML = '';
-    divSalva.slice(1).forEach(d => pagDivAddLinha(PAG_DIV_FORMAS.includes(d.forma) ? d.forma : canonicalPayment(d.forma), d.valor, d.parcelas));
+    divSalva.slice(1).forEach(d => pagDivAddLinha(PAG_DIV_FORMAS.includes(d.forma) ? d.forma : canonicalPayment(d.forma), d.valor, d.parcelas, d.data || null));
   }
   togglePaymentFields();
   if (venda.pagamento === 'Boleto') renderBoletoParcelasCampos(parcelasBoletoExistentes);
@@ -29474,7 +29629,7 @@ function clearSaleFileInput(id) {
 // ---- Pagamento dividido (ex.: metade Pix, metade dinheiro) ----
 // A venda continua com UMA forma em venda.pagamento (a "principal", que dispara boleto/crédito/ML
 // como sempre) e a divisão completa fica em pagamentoDetalhes.divisao = [{ forma, valor }, ...].
-const PAG_DIV_FORMAS = ['Dinheiro', 'Pix Chave', 'Pix Qr Code', 'Débito', 'Crédito à vista', 'Crédito'];
+const PAG_DIV_FORMAS = ['Dinheiro', 'Pix Chave', 'Pix Qr Code', 'Débito', 'Crédito à vista', 'Crédito', 'Anotado'];
 function salePaymentParts(venda) {
   const div = venda?.pagamentoDetalhes?.divisao;
   if (Array.isArray(div) && div.length >= 2) {
@@ -29485,16 +29640,20 @@ function salePaymentParts(venda) {
 function saleIsSplitPayment(venda) { return salePaymentParts(venda).length >= 2; }
 function saleSomenteDinheiro(venda) { return salePaymentParts(venda).every(p => p.forma === 'Dinheiro'); }
 function saleHasPaymentForm(venda, forma) { return salePaymentParts(venda).some(p => p.forma === forma); }
-function pagDivLinhaHtml(forma, valor, parcelas) {
-  return `<div class="pag-div-linha" style="display:grid;grid-template-columns:1.2fr 1fr 80px auto;gap:8px;align-items:center">
+// data: undefined = acompanha o dia da venda; '' ou null = ainda não recebido.
+function pagDivLinhaHtml(forma, valor, parcelas, data) {
+  const auto = data === undefined;
+  const dataValor = auto ? (document.getElementById('f-data')?.value || '') : (data || '');
+  return `<div class="pag-div-linha" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;align-items:end">
     <select class="form-input pag-div-forma" onchange="pagDivAtualizar()">${PAG_DIV_FORMAS.map(f => `<option${f === forma ? ' selected' : ''}>${f}</option>`).join('')}</select>
     <input type="number" class="form-input pag-div-valor" step="0.01" min="0" placeholder="Valor (R$)" value="${valor != null && valor !== '' ? valor : ''}" oninput="pagDivAtualizar()">
-    <input type="number" class="form-input pag-div-parcelas" min="1" placeholder="Parcelas" value="${parcelas || ''}" style="${forma === 'Crédito' ? '' : 'visibility:hidden'}">
-    <button type="button" class="btn btn-small" title="Remover" onclick="this.closest('.pag-div-linha').remove();pagDivAtualizar()">✕</button>
+    <label class="form-label" style="margin:0;min-width:0">Pago em<input type="date" class="form-input pag-div-data" value="${forma === 'Anotado' ? '' : dataValor}" data-auto="${auto ? '1' : ''}" ${forma === 'Anotado' ? 'disabled' : ''} onchange="this.dataset.auto='';pagDivAtualizar()"></label>
+    <input type="number" class="form-input pag-div-parcelas" min="1" placeholder="Parcelas" value="${parcelas || ''}" style="${forma === 'Crédito' ? '' : 'display:none'}">
+    <button type="button" class="btn btn-small" title="Remover" style="justify-self:start" onclick="this.closest('.pag-div-linha').remove();pagDivAtualizar()">✕</button>
   </div>`;
 }
-function pagDivAddLinha(forma, valor, parcelas) {
-  document.getElementById('f-pag-div-linhas').insertAdjacentHTML('beforeend', pagDivLinhaHtml(forma || 'Dinheiro', valor, parcelas));
+function pagDivAddLinha(forma, valor, parcelas, data) {
+  document.getElementById('f-pag-div-linhas').insertAdjacentHTML('beforeend', pagDivLinhaHtml(forma || 'Dinheiro', valor, parcelas, data));
   pagDivAtualizar();
 }
 function pagDivAtivo() { return !document.getElementById('f-pag-div-box')?.classList.contains('hidden'); }
@@ -29502,23 +29661,42 @@ function pagDivExtras() {
   return Array.from(document.querySelectorAll('#f-pag-div-linhas .pag-div-linha')).map(l => ({
     forma: l.querySelector('.pag-div-forma').value,
     valor: parseMoneyValue(l.querySelector('.pag-div-valor').value) || 0,
-    parcelas: parseInt(l.querySelector('.pag-div-parcelas').value, 10) || null
+    parcelas: parseInt(l.querySelector('.pag-div-parcelas').value, 10) || null,
+    data: l.querySelector('.pag-div-forma').value === 'Anotado' ? null : (l.querySelector('.pag-div-data').value || null)
   }));
+}
+// Datas que ainda não foram mexidas à mão acompanham o dia da venda.
+function pagDatasSeguirVenda() {
+  const dia = document.getElementById('f-data')?.value || '';
+  const principal = document.getElementById('f-data-pag');
+  if (principal && !principal.dataset.manual) principal.value = dia;
+  document.querySelectorAll('#f-pag-div-linhas .pag-div-data').forEach(i => { if (i.dataset.auto && !i.disabled) i.value = dia; });
+}
+function pagDefinirDataPrincipal(data) {
+  const el = document.getElementById('f-data-pag');
+  if (!el) return;
+  if (data === undefined) { el.dataset.manual = ''; el.value = document.getElementById('f-data')?.value || ''; }
+  else { el.dataset.manual = '1'; el.value = data || ''; }
 }
 function pagDivAtualizar() {
   document.querySelectorAll('#f-pag-div-linhas .pag-div-linha').forEach(l => {
-    l.querySelector('.pag-div-parcelas').style.visibility = l.querySelector('.pag-div-forma').value === 'Crédito' ? '' : 'hidden';
+    const forma = l.querySelector('.pag-div-forma').value;
+    l.querySelector('.pag-div-parcelas').style.display = forma === 'Crédito' ? '' : 'none';
+    const dt = l.querySelector('.pag-div-data');
+    if (forma === 'Anotado') { dt.value = ''; dt.disabled = true; }
+    else if (dt.disabled) { dt.disabled = false; dt.dataset.auto = '1'; dt.value = document.getElementById('f-data')?.value || ''; }
   });
   const total = parseMoneyValue(document.getElementById('f-valor')?.value) || 0;
   const soma = pagDivExtras().reduce((s, e) => s + e.valor, 0);
   const principal = (document.getElementById('f-pag')?.value || '');
   const resto = round2(total - soma);
+  const aReceber = pagDivExtras().filter(e => !e.data).reduce((s, e) => s + e.valor, 0) + ((principal === 'Anotado' || !document.getElementById('f-data-pag')?.value) && resto > 0 ? resto : 0);
   const el = document.getElementById('f-pag-div-resumo');
   if (el) {
     el.style.color = resto < 0 ? 'var(--red-text)' : '';
     el.textContent = total <= 0 ? 'Preencha o valor cobrado para ver quanto sobra.'
       : resto < 0 ? `As outras formas passam do valor cobrado em ${fmtBR(-resto)}.`
-      : `${principal}: ${fmtBR(resto)} · outras formas: ${fmtBR(soma)} · total ${fmtBR(total)}`;
+      : `${principal}: ${fmtBR(resto)} · outras formas: ${fmtBR(soma)} · total ${fmtBR(total)}${pagDivAtivo() && aReceber > 0.009 ? ' · a receber: ' + fmtBR(aReceber) : ''}`;
   }
   togglePaymentFields();
 }
@@ -29548,6 +29726,13 @@ function togglePaymentFields() {
     const ehCartao = f => ['Débito', 'Crédito', 'Crédito à vista'].includes(canonicalPayment(f || ''));
     const mostra = ehCartao(pagamento) || (pagDivAtivo() && pagDivExtras().some(e => ehCartao(e.forma)));
     taxaRow.classList.toggle('hidden', !mostra);
+  }
+  const diaRow = document.getElementById('f-data-pag-row');
+  if (diaRow) {
+    diaRow.classList.toggle('hidden', ['Boleto', 'Mercado Livre', 'Anotado'].includes(pagamento));
+    const dividido = pagDivAtivo();
+    document.getElementById('f-data-pag-label').textContent = dividido ? `Dia em que o valor em ${pagamento} foi pago` : 'Dia do pagamento';
+    document.getElementById('f-data-pag-help').textContent = dividido ? 'Deixe sem data se essa parte ainda não foi recebida.' : 'Entra no faturamento no mês deste dia. Se ainda não foi pago, escolha "Anotado".';
   }
   if (boletoRow) boletoRow.classList.toggle('hidden', pagamento !== 'Boleto');
   if (mlRow) mlRow.classList.toggle('hidden', pagamento !== 'Mercado Livre');
@@ -29636,6 +29821,7 @@ function initNova() {
   document.getElementById('f-desconto-note').textContent = 'Comparado ao preço sugerido (já com frete, se houver).';
   document.getElementById('f-obs').value = '';
   document.getElementById('f-pag').value = 'Dinheiro';
+  pagDefinirDataPrincipal(undefined);
   pagDivReset();
   document.getElementById('f-parcelas').value = '';
   { const tx = document.getElementById('f-taxa-cartao'); if (tx) tx.value = ''; }
@@ -29829,8 +30015,14 @@ async function salvarVenda() {
     const somaExtras = round2(extras.reduce((s, e) => s + e.valor, 0));
     const resto = round2(valor - somaExtras);
     if (resto <= 0) { alert('As outras formas somam ' + fmtBR(somaExtras) + ', que é igual ou maior que o valor cobrado (' + fmtBR(valor) + '). Deixe um valor para a forma principal (' + pagamento + ').'); return; }
-    pagamentoDetalhes.divisao = [{ forma: pagamento, valor: resto, ...(pagamentoDetalhes.parcelas ? { parcelas: pagamentoDetalhes.parcelas } : {}) }]
-      .concat(extras.map(e => ({ forma: e.forma, valor: round2(e.valor), ...(e.parcelas ? { parcelas: e.parcelas } : {}) })));
+    const comDatas = !['Boleto', 'Mercado Livre'].includes(pagamento);
+    const dataPrincipal = pagamento === 'Anotado' ? null : (document.getElementById('f-data-pag')?.value || null);
+    pagamentoDetalhes.divisao = [{ forma: pagamento, valor: resto, ...(pagamentoDetalhes.parcelas ? { parcelas: pagamentoDetalhes.parcelas } : {}), ...(comDatas ? { data: dataPrincipal } : {}) }]
+      .concat(extras.map(e => ({ forma: e.forma, valor: round2(e.valor), ...(e.parcelas ? { parcelas: e.parcelas } : {}), ...(comDatas ? { data: e.data } : {}) })));
+    if (comDatas) pagamentoDetalhes.datasPorForma = true;
+  } else if (!['Boleto', 'Mercado Livre', 'Anotado'].includes(pagamento)) {
+    const diaPago = document.getElementById('f-data-pag')?.value || '';
+    if (diaPago && diaPago !== document.getElementById('f-data').value) pagamentoDetalhes.dataPagamento = diaPago;
   }
 
   const isEditing = Boolean(editingVendaId);
@@ -29842,6 +30034,21 @@ async function salvarVenda() {
     editingVendaId = null;
     navTo(vendaModoLojista ? 'lojista' : 'vendas');
     return;
+  }
+
+  // Editar a venda não pode apagar o que já foi registrado como recebido.
+  if (isEditing) {
+    const antes = existingVenda.pagamentoDetalhes || {};
+    const registrados = saleAnotadoRegistrados(existingVenda);
+    if (registrados.length) {
+      const tipoAntes = saleDivisaoDatada(existingVenda) ? 'dividido' : (canonicalPayment(existingVenda.pagamento || '') === 'Anotado' ? 'anotado' : 'outro');
+      const tipoAgora = pagDivAtivo() ? 'dividido' : (pagamento === 'Anotado' ? 'anotado' : 'outro');
+      const totalRegistrado = registrados.reduce((s, p) => s + (Number(p.valor) || 0), 0);
+      const semData = (pagamentoDetalhes.divisao || []).filter(saleParteSemReceber).reduce((s, p) => s + (Number(p.valor) || 0), 0);
+      if (tipoAntes === 'outro' || (tipoAntes === tipoAgora && (tipoAgora === 'anotado' || totalRegistrado <= semData + 0.01))) pagamentoDetalhes.anotadoPagamentos = registrados;
+      else if (!confirm(`Esta venda tem ${fmtBR(registrados.reduce((s, p) => s + (Number(p.valor) || 0), 0))} em pagamentos registrados depois. Eles serão substituídos pelo que está informado agora no formulário. Continuar?`)) return;
+    }
+    if (Array.isArray(antes.recebimentos) && antes.recebimentos.length && (['Boleto', 'Mercado Livre'].includes(pagamento) || !salePartesPagamento(existingVenda))) pagamentoDetalhes.recebimentos = antes.recebimentos;
   }
 
   const lojistaDigitado = vendaModoLojista ? state.lojistas.find(l => nameKey(l.nome) === nameKey(cliente)) : null;
@@ -31545,7 +31752,7 @@ function intelRenderOverview() {
   // não) — só o dinheiro (valor, ticket médio, lucro) espera o boleto ser marcado como pago.
   const vendasHojeTodas = dashboardSalesInRange(hoje, hoje);
   const vendasHoje = vendasHojeTodas.filter(saleCountsInRevenue);
-  const valorHoje = vendasHoje.reduce((sum, venda) => sum + (saleIsBoleto(venda) ? saleBoletoValorRecebido(venda) : Number(venda.valor || 0)), 0);
+  const valorHoje = vendasHoje.reduce((sum, venda) => sum + saleValorRecebidoVenda(venda), 0);
   const ticketHoje = vendasHoje.length ? valorHoje / vendasHoje.length : 0;
   let lucroHoje = 0, lucroHojeIncompleto = false;
   vendasHoje.forEach(venda => {
