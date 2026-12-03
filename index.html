@@ -18769,7 +18769,7 @@ function canonicalPayment(value) {
   return value;
 }
 function paymentDisplay(venda) {
-  const t = paymentDisplayBase(venda);
+  const t = paymentDisplayBase(venda) + (typeof saleGrupoVendas === 'function' && saleGrupoVendas(saleGrupoId(venda)).length >= 2 ? ' · unificada' : '');
   return venda && venda.doAlexandre ? t + ' · Alexandre (ficha)' : t;
 }
 function paymentDisplayBase(venda) {
@@ -24625,6 +24625,216 @@ function verMaisVenda(id) {
   document.getElementById('modal-ver-mais').classList.add('show');
 }
 
+/* ---------- Compras unificadas ----------
+   Cada compra continua separada (data, produtos, nota, estoque). pagamentoDetalhes.grupo liga as compras do mesmo cliente
+   num total só, para organizar o pagamento. O pagamento registrado no total é distribuído nas compras em aberto, da mais
+   antiga para a mais nova, e entra no faturamento no dia informado. */
+function saleGrupoId(v) { return v?.pagamentoDetalhes?.grupo || null; }
+function saleOrigemDe(v) { return state.vendasLojista.includes(v) ? 'vendasLojista' : 'vendas'; }
+function saleGrupoVendas(gid) {
+  if (!gid) return [];
+  return [...(state.vendas || []), ...(state.vendasLojista || [])].filter(v => saleGrupoId(v) === gid)
+    .sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) || (parseInt(a.numeroVenda, 10) || 0) - (parseInt(b.numeroVenda, 10) || 0));
+}
+function salePodeUnificar(v) { return Boolean(v) && canonicalPayment(v.pagamento || '') !== 'Boleto' && !saleIsML(v) && !saleIsAlexandre(v); }
+function saleFaltaReceber(v) { return saleIsAnotado(v) ? Math.max(0, saleAnotadoSaldoDevedor(v)) : 0; }
+function saleJaRecebido(v) { return round2((Number(v.valor) || 0) - saleFaltaReceber(v)); }
+function grupoTotais(lista) {
+  const total = round2(lista.reduce((s, v) => s + (Number(v.valor) || 0), 0));
+  const falta = round2(lista.reduce((s, v) => s + saleFaltaReceber(v), 0));
+  return { total, falta, recebido: round2(total - falta) };
+}
+function grupoCandidatas(v) {
+  const gid = saleGrupoId(v);
+  return saleArrayByOrigem(saleOrigemDe(v)).filter(o => o.id !== v.id && salePodeUnificar(o) && nameKey(o.cliente) === nameKey(v.cliente) && (!gid || saleGrupoId(o) !== gid))
+    .sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+}
+async function salvarVendaPagamento(id, mudar) {
+  const v = findVendaAny(id); if (!v) return false;
+  const client = requireSupabaseSession(); if (!client) return false;
+  const origem = saleOrigemDe(v);
+  const anterior = { pagamento: v.pagamento, pagamentoDetalhes: v.pagamentoDetalhes };
+  const novo = mudar({ ...(v.pagamentoDetalhes || {}) }, v);
+  v.pagamentoDetalhes = novo.pd;
+  if (novo.pagamento) v.pagamento = novo.pagamento;
+  const row = saleToRow(v);
+  const { error } = await client.from(saleTableByOrigem(origem)).update({ pagamento: row.pagamento, metadata: row.metadata }).eq('id', id);
+  if (error) { v.pagamento = anterior.pagamento; v.pagamentoDetalhes = anterior.pagamentoDetalhes; alert('Não consegui salvar a venda nº ' + (v.numeroVenda || '') + ': ' + error.message); return false; }
+  try { localStorage.setItem(saleLocalStorageKeyByOrigem(origem), JSON.stringify(saleArrayByOrigem(origem))); } catch (e) {}
+  return true;
+}
+function grupoModal(html) {
+  let bg = document.getElementById('modal-grupo-compras');
+  if (!bg) {
+    bg = document.createElement('div');
+    bg.id = 'modal-grupo-compras'; bg.className = 'modal-bg'; bg.style.zIndex = 2500;
+    bg.innerHTML = '<div class="modal" style="max-width:640px;width:100%;max-height:92vh;overflow-y:auto;"></div>';
+    bg.addEventListener('click', e => { if (e.target === bg) grupoFechar(); });
+    document.body.appendChild(bg);
+  }
+  bg.querySelector('.modal').innerHTML = html;
+  bg.classList.add('show');
+}
+function grupoFechar() { document.getElementById('modal-grupo-compras')?.classList.remove('show'); }
+function grupoRerender() {
+  if (typeof renderInteligencia === 'function') renderInteligencia();
+  if (!document.getElementById('view-vendas')?.classList.contains('hidden')) renderVendas();
+  if (!document.getElementById('view-lojista')?.classList.contains('hidden')) renderVendasLojista();
+}
+function vmUnificadaHtml(r) {
+  if (!salePodeUnificar(r)) return '';
+  const lista = saleGrupoVendas(saleGrupoId(r));
+  if (lista.length >= 2) {
+    const t = grupoTotais(lista);
+    return `<div class="vm-section"><div class="vm-section-title">Compras unificadas</div>
+      <div class="v" style="margin-bottom:8px;">${lista.map(v => `nº ${escapeHtml(String(v.numeroVenda || '—'))} (${fmtDate(v.data)})`).join(' + ')}<br>Total <b>${fmtBR(t.total)}</b> · recebido <b>${fmtBR(t.recebido)}</b> · falta <b>${fmtBR(t.falta)}</b></div>
+      <button type="button" class="btn btn-small btn-green" onclick="closeVerMais();abrirGrupoCompras('${saleGrupoId(r)}')">Abrir total unificado</button></div>`;
+  }
+  if (!grupoCandidatas(r).length) return '';
+  return `<div class="vm-section"><div class="vm-section-title">Compras unificadas</div>
+    <button type="button" class="btn btn-small btn-soft" onclick="closeVerMais();abrirUnificarCompras('${r.id}')">Unificar com outra compra deste cliente</button></div>`;
+}
+function abrirUnificarCompras(id) {
+  const v = findVendaAny(id); if (!v) return;
+  const outras = grupoCandidatas(v);
+  const linha = o => `<label class="fx-check" style="align-items:flex-start;"><input type="checkbox" class="grupo-escolha" value="${o.id}">
+    <span><b>nº ${escapeHtml(String(o.numeroVenda || '—'))} · ${fmtDate(o.data)}</b> — ${fmtBR(o.valor)} ${saleFaltaReceber(o) > 0.009 ? `(falta ${fmtBR(saleFaltaReceber(o))})` : '(paga)'}<br><small style="color:var(--text-2,#8A8A8A)">${escapeHtml(o.produto || '')}</small></span></label>`;
+  grupoModal(`<div class="modal-title">Unificar compras — ${escapeHtml(v.cliente || '')}</div>
+    <div class="form-help" style="margin-bottom:10px;">Compra atual: <b>nº ${escapeHtml(String(v.numeroVenda || '—'))} · ${fmtDate(v.data)} · ${fmtBR(v.valor)}</b>. Marque as outras que entram no mesmo total. Cada uma continua com a própria data.</div>
+    ${outras.map(linha).join('')}
+    <div class="form-actions"><button type="button" class="btn" onclick="grupoFechar()">Cancelar</button><button type="button" class="btn btn-primary" onclick="confirmarUnificar('${v.id}')">Unificar</button></div>`);
+}
+let grupoSalvando = false;
+async function confirmarUnificar(id) {
+  if (grupoSalvando) return;
+  const v = findVendaAny(id); if (!v) return;
+  const marcadas = [...document.querySelectorAll('#modal-grupo-compras .grupo-escolha:checked')].map(i => i.value);
+  if (!marcadas.length) { alert('Marque pelo menos uma outra compra.'); return; }
+  const gid = saleGrupoId(v) || marcadas.map(m => saleGrupoId(findVendaAny(m))).find(Boolean) || ('g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+  const ids = new Set([id, ...marcadas]);
+  // Se alguma marcada já fazia parte de outro grupo, o grupo inteiro vem junto.
+  [...ids].forEach(i => saleGrupoVendas(saleGrupoId(findVendaAny(i))).forEach(o => ids.add(o.id)));
+  grupoSalvando = true;
+  try {
+    for (const i of ids) { if (!(await salvarVendaPagamento(i, pd => ({ pd: { ...pd, grupo: gid } })))) break; }
+  } finally { grupoSalvando = false; }
+  grupoRerender();
+  abrirGrupoCompras(gid);
+}
+function abrirGrupoCompras(gid) {
+  const lista = saleGrupoVendas(gid);
+  if (lista.length < 2) { grupoFechar(); return; }
+  const t = grupoTotais(lista);
+  const compras = lista.map(v => {
+    const falta = saleFaltaReceber(v);
+    return `<div style="border:1px solid var(--border,#E2E2E2);border-radius:12px;padding:10px 12px;margin-bottom:8px;">
+      <div style="display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:space-between;align-items:center;"><strong>nº ${escapeHtml(String(v.numeroVenda || '—'))} · compra em ${fmtDate(v.data)}</strong><span class="pill ${falta > 0.009 ? 'pill-amber' : 'pill-green'}">${falta > 0.009 ? 'Falta ' + fmtBR(falta) : 'Paga'}</span></div>
+      <div class="form-help" style="margin:4px 0;">${escapeHtml(v.produto || '')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><span style="margin-right:auto;">Valor <b>${fmtBR(v.valor)}</b> · recebido ${fmtBR(saleJaRecebido(v))}</span>
+        ${!saleIsAnotado(v) ? `<button type="button" class="btn btn-small" onclick="grupoLancarPeloTotal('${v.id}')" data-tooltip="Esta compra está como paga. Clique para controlar o pagamento dela pelo total.">Ainda não foi paga</button>` : ''}
+        ${v.pagamentoDetalhes?.antesDeUnificar ? `<button type="button" class="btn btn-small" onclick="grupoVoltarComoEstava('${v.id}')">Voltar como estava</button>` : ''}
+        <button type="button" class="btn btn-small" onclick="closeVerMais();grupoFechar();verMaisVenda('${v.id}')">Ver venda</button>
+        <button type="button" class="btn btn-small" onclick="grupoTirar('${v.id}')">Separar</button></div>
+    </div>`;
+  }).join('');
+  const porPag = new Map(); const avulsos = [];
+  lista.forEach(v => {
+    saleAnotadoRegistrados(v).filter(p => p.grupoPag).forEach(p => { const g = porPag.get(p.grupoPag) || { data: p.data, forma: p.forma || '', valor: 0, vendas: [] }; g.valor = round2(g.valor + Number(p.valor)); g.vendas.push(v.numeroVenda); porPag.set(p.grupoPag, g); });
+    saleRevenueEntries(v).forEach(e => avulsos.push({ data: String(e.data || '').slice(0, 10), valor: e.valor, n: v.numeroVenda }));
+    saleAnotadoRegistrados(v).filter(p => p.grupoPag).forEach(p => { const i = avulsos.findIndex(a => a.n === v.numeroVenda && a.data === p.data && Math.abs(a.valor - Number(p.valor)) < 0.005); if (i >= 0) avulsos.splice(i, 1); });
+  });
+  const linhasPag = [
+    ...[...porPag.entries()].map(([pid, g]) => ({ data: g.data, html: `<span><b>${fmtDate(g.data)}</b> — ${fmtBR(g.valor)} ${escapeHtml(g.forma)} <small style="color:var(--text-2,#8A8A8A)">no total (venda ${g.vendas.map(n => 'nº ' + n).join(', ')})</small></span><button type="button" class="btn btn-small btn-danger" onclick="grupoDesfazerPagamento('${gid}','${pid}')">Desfazer</button>` })),
+    ...avulsos.map(a => ({ data: a.data, html: `<span><b>${fmtDate(a.data)}</b> — ${fmtBR(a.valor)} <small style="color:var(--text-2,#8A8A8A)">na venda nº ${escapeHtml(String(a.n || '—'))}</small></span>` }))
+  ].sort((a, b) => a.data.localeCompare(b.data));
+  grupoModal(`<div class="modal-title">Compras unificadas — ${escapeHtml(lista[0].cliente || '')}</div>
+    <div class="vm-stats" style="grid-template-columns:repeat(3,minmax(0,1fr));"><div class="s"><div class="l">Total das compras</div><div class="v">${fmtBR(t.total)}</div></div><div class="s"><div class="l">Recebido</div><div class="v">${fmtBR(t.recebido)}</div></div><div class="s"><div class="l">Falta receber</div><div class="v">${fmtBR(t.falta)}</div></div></div>
+    <div class="vm-section"><div class="vm-section-title">Compras (${lista.length})</div>${compras}</div>
+    <div class="vm-section"><div class="vm-section-title">Pagamentos recebidos</div>${linhasPag.length ? linhasPag.map(l => `<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#E2E2E2);">${l.html}</div>`).join('') : '<div class="form-help">Nenhum pagamento ainda.</div>'}</div>
+    ${t.falta > 0.009 ? `<div class="vm-section"><div class="vm-section-title">Registrar pagamento no total</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;">
+        <div style="min-width:0"><label class="form-label">Valor (R$)</label><input type="text" inputmode="decimal" class="form-input" id="grupo-valor" value="${String(t.falta.toFixed(2)).replace('.', ',')}"></div>
+        <div style="min-width:0"><label class="form-label">Pago em</label><input type="date" class="form-input" id="grupo-data" value="${isoToday()}"></div>
+        <div style="min-width:0"><label class="form-label">Forma</label><select class="form-input" id="grupo-forma"><option>Pix Chave</option><option>Pix Qr Code</option><option>Dinheiro</option><option>Débito</option><option>Crédito</option><option>Crédito à vista</option></select></div>
+        <button type="button" class="btn btn-primary" onclick="grupoRegistrarPagamento('${gid}')">Registrar</button>
+      </div></div>` : ''}
+    <div class="form-actions"><button type="button" class="btn" onclick="grupoFechar()">Fechar</button></div>`);
+}
+async function grupoRegistrarPagamento(gid) {
+  if (grupoSalvando) return;
+  const lista = saleGrupoVendas(gid); const t = grupoTotais(lista);
+  const valor = round2(parseMoneyValue(document.getElementById('grupo-valor').value) || 0);
+  const data = document.getElementById('grupo-data').value;
+  const forma = document.getElementById('grupo-forma').value;
+  if (!(valor > 0)) { alert('Informe o valor recebido.'); return; }
+  if (!data) { alert('Informe o dia em que foi pago.'); return; }
+  if (valor > t.falta + 0.009) { alert('O valor é maior do que falta receber (' + fmtBR(t.falta) + ').'); return; }
+  const pid = 'gp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  let resta = valor;
+  grupoSalvando = true;
+  try {
+    for (const v of lista) {
+      if (resta <= 0.004) break;
+      const parte = round2(Math.min(resta, saleFaltaReceber(v)));
+      if (parte <= 0) continue;
+      const ok = await salvarVendaPagamento(v.id, pd => ({ pd: { ...pd, anotadoPagamentos: [...(pd.anotadoPagamentos || []), { valor: parte, data, forma, grupoPag: pid }] } }));
+      if (!ok) { alert('O pagamento ficou incompleto. Use "Desfazer" na lista e registre de novo.'); break; }
+      resta = round2(resta - parte);
+    }
+  } finally { grupoSalvando = false; }
+  grupoRerender();
+  abrirGrupoCompras(gid);
+}
+async function grupoDesfazerPagamento(gid, pid) {
+  if (grupoSalvando || !confirm('Desfazer este pagamento? O valor volta a ficar em aberto.')) return;
+  grupoSalvando = true;
+  try {
+    for (const v of saleGrupoVendas(gid)) {
+      if (!saleAnotadoRegistrados(v).some(p => p.grupoPag === pid)) continue;
+      if (!(await salvarVendaPagamento(v.id, pd => ({ pd: { ...pd, anotadoPagamentos: (pd.anotadoPagamentos || []).filter(p => p.grupoPag !== pid) } })))) break;
+    }
+  } finally { grupoSalvando = false; }
+  grupoRerender();
+  abrirGrupoCompras(gid);
+}
+// Compra que estava como paga passa a ser controlada pelo total. Dá para voltar como estava.
+async function grupoLancarPeloTotal(id) {
+  const v = findVendaAny(id); if (!v || grupoSalvando) return;
+  const entradas = saleRevenueEntries(v);
+  if (!confirm('A venda nº ' + (v.numeroVenda || '') + ' está como paga (' + entradas.map(e => fmtBR(e.valor) + ' em ' + fmtDate(e.data)).join(', ') + ').\n\nSe continuar, esse valor SAI do faturamento desse dia e a compra fica em aberto, para você registrar no total o que foi pago de verdade. Dá para voltar como estava. Continuar?')) return;
+  grupoSalvando = true;
+  try {
+    await salvarVendaPagamento(id, (pd, venda) => {
+      const antesDeUnificar = { pagamento: venda.pagamento, detalhes: JSON.parse(JSON.stringify(venda.pagamentoDetalhes || {})) };
+      delete pd.divisao; delete pd.datasPorForma; delete pd.recebimentos; delete pd.dataPagamento; delete pd.parcelas; delete pd.anotadoPagamentos;
+      return { pagamento: 'Anotado', pd: { ...pd, antesDeUnificar } };
+    });
+  } finally { grupoSalvando = false; }
+  grupoRerender();
+  abrirGrupoCompras(saleGrupoId(findVendaAny(id)));
+}
+async function grupoVoltarComoEstava(id) {
+  const v = findVendaAny(id); const antes = v?.pagamentoDetalhes?.antesDeUnificar;
+  if (!antes || grupoSalvando) return;
+  if (saleAnotadoRegistrados(v).length && !confirm('Os pagamentos registrados no total para esta compra serão removidos. Continuar?')) return;
+  const gid = saleGrupoId(v);
+  grupoSalvando = true;
+  try { await salvarVendaPagamento(id, () => ({ pagamento: antes.pagamento, pd: { ...antes.detalhes, grupo: gid } })); } finally { grupoSalvando = false; }
+  grupoRerender();
+  abrirGrupoCompras(gid);
+}
+async function grupoTirar(id) {
+  const v = findVendaAny(id); if (!v || grupoSalvando) return;
+  const gid = saleGrupoId(v);
+  if (!confirm('Separar a venda nº ' + (v.numeroVenda || '') + ' do total unificado? Ela continua com os pagamentos que já tem.')) return;
+  const lista = saleGrupoVendas(gid);
+  const sair = lista.length <= 2 ? lista.map(o => o.id) : [id];
+  grupoSalvando = true;
+  try { for (const i of sair) { if (!(await salvarVendaPagamento(i, pd => { delete pd.grupo; return { pd }; }))) break; } } finally { grupoSalvando = false; }
+  grupoRerender();
+  abrirGrupoCompras(gid);
+}
+
 // Dia do pagamento dentro da venda (tudo que não é boleto nem Mercado Livre; boleto tem a própria seção).
 function vmDiasPagamentoHtml(r) {
   const pagamento = canonicalPayment(r.pagamento || '');
@@ -24772,6 +24982,7 @@ function renderVerMaisVenda(id) {
     ? `<div class="vm-section"><div class="vm-section-title">Parcelas do boleto</div>${parcelasBoleto.map((p, i) => vmParcelaBoletoHtml(r, p, i, parcelasBoleto.length)).join('')}</div>`
     : '';
   const diasPagamentoHtml = vmDiasPagamentoHtml(r);
+  const unificadaHtml = vmUnificadaHtml(r);
   const revisaoHtml = r.revisaoCliente && Array.isArray(r.revisaoCandidatos)
     ? `<div class="vm-revisao">
         <span class="client-alert-badge">${r.revisaoCandidatos.length}</span>
@@ -24798,6 +25009,7 @@ function renderVerMaisVenda(id) {
     ${revisaoHtml}
     ${saleTemCartao(r) ? `<div class="vm-section"><div class="vm-section-title">Taxa de cartão</div><div class="nf-actions" style="flex-wrap:wrap;gap:8px;align-items:center;"><input type="text" inputmode="decimal" class="form-input" id="vm-taxa-cartao-${r.id}" placeholder="Ex: 12,50" value="${saleTaxaCartao(r) ? String(saleTaxaCartao(r)).replace('.', ',') : ''}" style="width:130px" onkeydown="if(event.key==='Enter'){salvarTaxaCartaoVenda('${r.id}')}"><button class="upload-icon nf-button-ok" onclick="salvarTaxaCartaoVenda('${r.id}')">Salvar taxa</button>${saleTaxaCartao(r) ? `<span class="note-number">Líquido recebido: ${fmtBR((Number(r.valor) || 0) - saleTaxaCartao(r))}</span>` : '<span class="form-help" style="margin:0">Sem taxa lançada.</span>'}</div></div>` : ''}
     <div class="vm-section"><div class="vm-section-title">Nota fiscal</div>${nfHtml}</div>
+    ${unificadaHtml}
     ${diasPagamentoHtml}
     ${boletosParcelasHtml}
     ${boletoHtml ? `<div class="vm-section"><div class="vm-section-title">Boleto (PDF)</div>${boletoHtml}</div>` : ''}
@@ -30039,6 +30251,8 @@ async function salvarVenda() {
   // Editar a venda não pode apagar o que já foi registrado como recebido.
   if (isEditing) {
     const antes = existingVenda.pagamentoDetalhes || {};
+    if (antes.grupo) pagamentoDetalhes.grupo = antes.grupo;
+    if (antes.antesDeUnificar && pagamento === 'Anotado') pagamentoDetalhes.antesDeUnificar = antes.antesDeUnificar;
     const registrados = saleAnotadoRegistrados(existingVenda);
     if (registrados.length) {
       const tipoAntes = saleDivisaoDatada(existingVenda) ? 'dividido' : (canonicalPayment(existingVenda.pagamento || '') === 'Anotado' ? 'anotado' : 'outro');
@@ -31800,8 +32014,28 @@ function intelRenderOverview() {
 
   const anotadoVendasComOrigem = vendasParaListasDashboard.filter(({ v }) => saleIsAnotado(v) && saleAnotadoSaldoDevedor(v) > 0.001);
   anotadoVendasComOrigem.sort((a, b) => new Date(a.v.data) - new Date(b.v.data));
-  const anotadoVendas = anotadoVendasComOrigem.map(({ v }) => v);
-  const anotadoRowsHtml = anotadoVendasComOrigem.map(({ v, origem }) => {
+  const gruposVistos = new Set();
+  const anotadoLinhas = anotadoVendasComOrigem.filter(({ v }) => {
+    const gid = saleGrupoVendas(saleGrupoId(v)).length >= 2 ? saleGrupoId(v) : null;
+    if (!gid) return true;
+    if (gruposVistos.has(gid)) return false;
+    gruposVistos.add(gid); return true;
+  });
+  const anotadoVendas = anotadoLinhas.map(({ v }) => v);
+  const anotadoRowsHtml = anotadoLinhas.map(({ v, origem }) => {
+    const lista = saleGrupoVendas(saleGrupoId(v));
+    if (lista.length >= 2) {
+      const gid = saleGrupoId(v); const tg = grupoTotais(lista);
+      const tag = origem === 'vendasLojista' ? '<span class="pill pill-blue" style="margin-right:4px">Lojista</span>' : '';
+      return `<tr onclick="if(!event.target.closest('button')) abrirGrupoCompras('${gid}')" style="cursor:pointer">
+      <td class="stack-title">${lista.map(o => fmtDate(o.data)).join('<br>')}</td>
+      <td data-label="Cliente">${tag}${escapeHtml(v.cliente || '—')}<br><small style="color:var(--text-2,#8A8A8A);font-weight:400">${lista.length} compras unificadas</small></td>
+      <td class="num" data-label="Valor total">${fmtBR(tg.total)}</td>
+      <td class="num" data-label="Pago">${fmtBR(tg.recebido)}</td>
+      <td class="num" data-label="Saldo devedor">${fmtBR(tg.falta)}</td>
+      <td class="stack-actions" data-label="Ação"><div class="stack-actions-row" style="display:flex;gap:6px;align-items:center;"><button class="btn btn-small" onclick="abrirGrupoCompras('${gid}')">Abrir total</button></div></td>
+    </tr>`;
+    }
     const origemAttr = attrJsString(origem);
     const pago = saleAnotadoTotalPago(v);
     const saldo = saleAnotadoSaldoDevedor(v);
