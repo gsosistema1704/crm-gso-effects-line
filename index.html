@@ -18807,7 +18807,12 @@ function canonicalPayment(value) {
   return value;
 }
 function paymentDisplay(venda) {
-  const t = paymentDisplayBase(venda) + (typeof saleGrupoVendas === 'function' && saleGrupoVendas(saleGrupoId(venda)).length >= 2 ? ' · unificada' : '');
+  const grupo = typeof saleGrupoVendas === 'function' ? saleGrupoVendas(saleGrupoId(venda)) : [];
+  let t;
+  if (grupo.length >= 2 && grupo.some(saleIsAnotado)) {
+    const g = grupoTotais(grupo);
+    t = `Compras unificadas: total ${fmtBR(g.total)} · pago ${fmtBR(g.recebido)} · ${g.falta > 0.009 ? 'falta ' + fmtBR(g.falta) : 'quitado'}`;
+  } else t = paymentDisplayBase(venda) + (grupo.length >= 2 ? ' · unificada' : '');
   return venda && venda.doAlexandre ? t + ' · Alexandre (ficha)' : t;
 }
 function paymentDisplayBase(venda) {
@@ -21168,7 +21173,17 @@ function finStatusVenc(venc) {
 function finContasReceber() {
   const out = [];
   const origens = [['vendas', state.vendas || []], ['vendasLojista', state.vendasLojista || []]];
+  const gruposVistos = new Set();
   origens.forEach(([origem, lista]) => lista.forEach(v => {
+    const grupo = saleGrupoVendas(saleGrupoId(v));
+    if (grupo.length >= 2 && grupo.some(saleIsAnotado)) {
+      const gid = saleGrupoId(v);
+      if (gruposVistos.has(gid)) return;
+      gruposVistos.add(gid);
+      const falta = grupoTotais(grupo).falta;
+      if (falta > 0.009) out.push({ tipo: 'anotado', grupo: gid, origem, id: v.id, quem: v.cliente || '—', det: 'Compras unificadas · vendas ' + grupo.map(o => o.numeroVenda).join(' e '), valor: falta, venc: null });
+      return;
+    }
     if (saleIsBoleto(v)) {
       saleBoletoParcelas(v).forEach((p, idx) => {
         if (p.pago) return;
@@ -21197,7 +21212,7 @@ function finContasPagar() {
 function finLinhaConta(c, receber) {
   const st = finStatusVenc(c.venc);
   const acao = receber
-    ? (c.tipo === 'boleto' ? `<button type="button" class="btn btn-small" onclick="finMarcarRecebido('${c.id}', ${c.idx}, '${c.origem}')">Marcar pago</button>` : `<button type="button" class="btn btn-small" onclick="abrirVendaOrigem('${c.id}', '${c.origem}')">Ver venda</button>`)
+    ? (c.tipo === 'boleto' ? `<button type="button" class="btn btn-small" onclick="finMarcarRecebido('${c.id}', ${c.idx}, '${c.origem}')">Marcar pago</button>` : (c.grupo ? `<button type="button" class="btn btn-small" onclick="abrirGrupoCompras('${c.grupo}')">Registrar pagamento</button>` : `<button type="button" class="btn btn-small" onclick="abrirVendaOrigem('${c.id}', '${c.origem}')">Ver venda</button>`))
     : (c.tipo === 'boleto' ? `<button type="button" class="btn btn-small" onclick="abrirDespesaBoletoModal('${c.id}')">Pagar</button>` : `<button type="button" class="btn btn-small" onclick="abrirDespesaAnotadoModal('${c.id}')">Registrar pagamento</button>`);
   return `<div class="fx-conta"><div class="fx-conta-info"><b>${escapeHtml(c.quem)}</b><small>${escapeHtml(c.det)}</small></div><div class="fx-conta-venc"><span class="pill pill-${st.cls === 'red' ? 'red' : (st.cls === 'amber' ? 'amber' : (st.cls === 'green' ? 'green' : 'blue'))}">${escapeHtml(st.txt)}</span>${c.venc ? `<small>${fmtDate(c.venc)}</small>` : ''}</div><div class="fx-conta-valor">${fmtBR(c.valor)}</div><div class="fx-conta-acao">${acao}</div></div>`;
 }
@@ -22293,15 +22308,19 @@ function saleAnotadoQuitado(venda) {
 // Botão "Cobrar | Whatsapp" das vendas anotadas com saldo a receber: abre o WhatsApp do cliente (ou lojista)
 // com a mensagem de cobrança já pronta. Mesmo esquema do "Enviar NF | Whatsapp".
 function saleCobrancaWaBtn(venda, origem) {
-  if (!venda || !saleIsAnotado(venda) || saleAnotadoQuitado(venda)) return '';
+  if (!venda) return '';
+  const grupo = saleGrupoVendas(saleGrupoId(venda));
+  const unificada = grupo.length >= 2 && grupo.some(saleIsAnotado);
+  if (unificada ? grupoTotais(grupo).falta <= 0.009 : (!saleIsAnotado(venda) || saleAnotadoQuitado(venda))) return '';
   const lista = origem === 'lojista' ? (state.lojistas || []) : (state.clientes || []);
   const cad = lista.find(c => nameKey(c.nome) === nameKey(venda.cliente));
   const tel = cad ? intelWaDigits(cad.telefone) : '';
   const quem = origem === 'lojista' ? 'lojista' : 'cliente';
   if (!tel) return `<span class="nf-wa-btn nf-wa-cobranca is-disabled" onclick="event.stopPropagation()" data-tip="${quem === 'lojista' ? 'Lojista' : 'Cliente'} sem telefone cadastrado">Cobrar</span>`;
-  const saldo = saleAnotadoSaldoDevedor(venda);
+  const saldo = unificada ? grupoTotais(grupo).falta : saleAnotadoSaldoDevedor(venda);
   // O valor cobrado é o que ainda falta receber (se já houve pagamento parcial, só o saldo).
-  const msg = `Olá ${venda.cliente}, tudo bem?\nPassando para lembrar do pagamento da tua compra feita no dia ${fmtDate(venda.data)}, que ficou anotada. O valor é de ${fmtBR(saldo)}.\nQualquer dúvida estou à disposição!\nAtt Equipe GSO Effects Line`;
+  const quando = unificada ? `das tuas compras feitas nos dias ${grupo.map(v => fmtDate(v.data)).join(' e ')}, que ficaram anotadas` : `da tua compra feita no dia ${fmtDate(venda.data)}, que ficou anotada`;
+  const msg = `Olá ${venda.cliente}, tudo bem?\nPassando para lembrar do pagamento ${quando}. O valor é de ${fmtBR(saldo)}.\nQualquer dúvida estou à disposição!\nAtt Equipe GSO Effects Line`;
   return `<a class="nf-wa-btn nf-wa-cobranca" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}" onclick="event.stopPropagation()" data-tip="Cobrar o saldo de ${escapeHtml(fmtBR(saldo))} pelo WhatsApp do ${quem}">Cobrar</a>`;
 }
 // Venda do Mercado Livre: só mexe no estoque (e no custo da mercadoria). O dinheiro dela entra pelas
@@ -22532,6 +22551,7 @@ async function salvarPagamentosAnotado(venda, pagamentos, origem) {
 function abrirAnotadoModal(vendaId, origem) {
   const venda = saleArrayByOrigem(origem).find(v => String(v.id) === String(vendaId));
   if (!venda) return;
+  if (saleGrupoVendas(saleGrupoId(venda)).length >= 2) { abrirGrupoCompras(saleGrupoId(venda)); return; }
   document.getElementById('an-id').value = venda.id;
   document.getElementById('an-origem').value = origem || 'vendas';
   document.getElementById('an-cliente').textContent = venda.cliente || '—';
@@ -24718,6 +24738,7 @@ function grupoRerender() {
   if (typeof renderInteligencia === 'function') renderInteligencia();
   if (!document.getElementById('view-vendas')?.classList.contains('hidden')) renderVendas();
   if (!document.getElementById('view-lojista')?.classList.contains('hidden')) renderVendasLojista();
+  try { if (!document.getElementById('view-financeiro')?.classList.contains('hidden') && FIN.carregado) finRenderContas(); } catch (e) {}
 }
 function vmUnificadaHtml(r) {
   if (!salePodeUnificar(r)) return '';
@@ -24725,7 +24746,7 @@ function vmUnificadaHtml(r) {
   if (lista.length >= 2) {
     const t = grupoTotais(lista);
     return `<div class="vm-section"><div class="vm-section-title">Compras unificadas</div>
-      <div class="v" style="margin-bottom:8px;">${lista.map(v => `nº ${escapeHtml(String(v.numeroVenda || '—'))} (${fmtDate(v.data)})`).join(' + ')}<br>Total <b>${fmtBR(t.total)}</b> · recebido <b>${fmtBR(t.recebido)}</b> · falta <b>${fmtBR(t.falta)}</b></div>
+      <div class="v" style="margin-bottom:8px;">${lista.map(v => `nº ${escapeHtml(String(v.numeroVenda || '—'))} (${fmtDate(v.data)})`).join(' + ')}<br>Total <b>${fmtBR(t.total)}</b> · pago <b>${fmtBR(t.recebido)}</b> · falta <b>${fmtBR(t.falta)}</b></div>
       <button type="button" class="btn btn-small btn-green" onclick="closeVerMais();abrirGrupoCompras('${saleGrupoId(r)}')">Abrir total unificado</button></div>`;
   }
   if (!grupoCandidatas(r).length) return '';
@@ -24740,7 +24761,14 @@ function abrirUnificarCompras(id) {
   grupoModal(`<div class="modal-title">Unificar compras — ${escapeHtml(v.cliente || '')}</div>
     <div class="form-help" style="margin-bottom:10px;">Compra atual: <b>nº ${escapeHtml(String(v.numeroVenda || '—'))} · ${fmtDate(v.data)} · ${fmtBR(v.valor)}</b>. Marque as outras que entram no mesmo total. Cada uma continua com a própria data.</div>
     ${outras.map(linha).join('')}
+    <div class="vm-section"><div class="vm-section-title">Quanto ele já pagou do total? (opcional)</div>
+      <div class="form-help" style="margin:0 0 8px;">Preencha se ele pagou só uma parte. Esse valor passa a ser o pagamento das compras juntas, no lugar do que está registrado em cada uma. Deixe vazio para não mudar nada.</div>
+      ${grupoCamposPagoHtml('gu')}</div>
     <div class="form-actions"><button type="button" class="btn" onclick="grupoFechar()">Cancelar</button><button type="button" class="btn btn-primary" onclick="confirmarUnificar('${v.id}')">Unificar</button></div>`);
+  const previa = document.getElementById('gu-previa');
+  const somar = () => { previa.dataset.total = round2([v, ...[...document.querySelectorAll('#modal-grupo-compras .grupo-escolha:checked')].map(i => findVendaAny(i.value))].reduce((s, o) => s + (Number(o?.valor) || 0), 0)); grupoPrevia('gu'); };
+  document.querySelectorAll('#modal-grupo-compras .grupo-escolha').forEach(i => i.addEventListener('change', somar));
+  somar();
 }
 let grupoSalvando = false;
 async function confirmarUnificar(id) {
@@ -24748,6 +24776,8 @@ async function confirmarUnificar(id) {
   const v = findVendaAny(id); if (!v) return;
   const marcadas = [...document.querySelectorAll('#modal-grupo-compras .grupo-escolha:checked')].map(i => i.value);
   if (!marcadas.length) { alert('Marque pelo menos uma outra compra.'); return; }
+  const informado = grupoLerPago('gu');
+  if (informado && informado.erro) { alert(informado.erro); return; }
   const gid = saleGrupoId(v) || marcadas.map(m => saleGrupoId(findVendaAny(m))).find(Boolean) || ('g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
   const ids = new Set([id, ...marcadas]);
   // Se alguma marcada já fazia parte de outro grupo, o grupo inteiro vem junto.
@@ -24756,66 +24786,122 @@ async function confirmarUnificar(id) {
   try {
     for (const i of ids) { if (!(await salvarVendaPagamento(i, pd => ({ pd: { ...pd, grupo: gid } })))) break; }
   } finally { grupoSalvando = false; }
+  if (informado) await grupoAplicarPago(gid, informado);
   grupoRerender();
   abrirGrupoCompras(gid);
+}
+const GRUPO_FORMAS = ['Pix Chave', 'Pix Qr Code', 'Dinheiro', 'Débito', 'Crédito', 'Crédito à vista'];
+function grupoCamposPagoHtml(pre, valor) {
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;">
+    <div style="min-width:0"><label class="form-label">Ele pagou (R$)</label><input type="text" inputmode="decimal" class="form-input" id="${pre}-valor" value="${valor != null ? String(valor.toFixed(2)).replace('.', ',') : ''}" placeholder="0,00" oninput="grupoPrevia('${pre}')"></div>
+    <div style="min-width:0"><label class="form-label">Pago em</label><input type="date" class="form-input" id="${pre}-data" value="${isoToday()}"></div>
+    <div style="min-width:0"><label class="form-label">Forma</label><select class="form-input" id="${pre}-forma">${GRUPO_FORMAS.map(f => `<option>${f}</option>`).join('')}</select></div>
+  </div><div class="form-help" id="${pre}-previa" style="margin-top:6px;"></div>`;
+}
+function grupoPrevia(pre) {
+  const el = document.getElementById(pre + '-previa'); if (!el) return;
+  const total = Number(el.dataset.total) || 0;
+  const valor = parseMoneyValue(document.getElementById(pre + '-valor').value) || 0;
+  const preenchido = Boolean(document.getElementById(pre + '-valor').value.trim());
+  el.innerHTML = total && preenchido ? `Vai faltar pagar: <b>${fmtBR(Math.max(0, round2(total - valor)))}</b> de ${fmtBR(total)}` : '';
+}
+// null = não informado (não muda nada).
+function grupoLerPago(pre) {
+  const campo = document.getElementById(pre + '-valor');
+  if (!campo || !campo.value.trim()) return null;
+  const valor = round2(parseMoneyValue(campo.value) || 0);
+  const data = document.getElementById(pre + '-data').value;
+  if (valor < 0) return { erro: 'O valor não pode ser negativo.' };
+  if (valor > 0 && !data) return { erro: 'Informe o dia em que foi pago.' };
+  return { valor, data, forma: document.getElementById(pre + '-forma').value };
+}
+// "Quanto ele pagou do total": substitui o que estava registrado compra por compra por um pagamento do total.
+// Por dentro o valor é distribuído da compra mais antiga para a mais nova, só para o faturamento fechar por mês.
+async function grupoAplicarPago(gid, info) {
+  if (grupoSalvando) return false;
+  const lista = saleGrupoVendas(gid); const total = grupoTotais(lista).total;
+  if (info.valor > total + 0.009) { alert('O valor é maior que o total das compras (' + fmtBR(total) + ').'); return false; }
+  const hojeRegistrado = lista.flatMap(v => saleRevenueEntries(v).map(e => '• venda nº ' + v.numeroVenda + ': ' + fmtBR(e.valor) + ' em ' + fmtDate(e.data)));
+  if (hojeRegistrado.length && !confirm('Hoje o sistema tem registrado como recebido:\n' + hojeRegistrado.join('\n') + '\n\nIsso será substituído por: ele pagou ' + fmtBR(info.valor) + (info.valor > 0 ? ' em ' + fmtDate(info.data) : '') + ', e falta ' + fmtBR(round2(total - info.valor)) + '.\n\nContinuar?')) return false;
+  const pid = 'gp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  let resta = info.valor;
+  grupoSalvando = true;
+  try {
+    for (const v of lista) {
+      const parte = round2(Math.min(resta, Number(v.valor) || 0));
+      resta = round2(resta - parte);
+      const ok = await salvarVendaPagamento(v.id, (pd, venda) => {
+        const antesDeUnificar = pd.antesDeUnificar || { pagamento: venda.pagamento, detalhes: JSON.parse(JSON.stringify(venda.pagamentoDetalhes || {})) };
+        delete antesDeUnificar.detalhes?.grupo;
+        delete pd.divisao; delete pd.datasPorForma; delete pd.recebimentos; delete pd.dataPagamento; delete pd.parcelas;
+        return { pagamento: 'Anotado', pd: { ...pd, antesDeUnificar, anotadoPagamentos: parte > 0 ? [{ valor: parte, data: info.data, forma: info.forma, grupoPag: pid }] : [] } };
+      });
+      if (!ok) { alert('Não consegui salvar tudo. Abra o total e informe o valor pago de novo.'); break; }
+    }
+  } finally { grupoSalvando = false; }
+  return true;
+}
+async function grupoDefinirPago(gid) {
+  const info = grupoLerPago('gd');
+  if (!info) { alert('Informe quanto ele pagou (pode ser 0).'); return; }
+  if (info.erro) { alert(info.erro); return; }
+  if (await grupoAplicarPago(gid, info)) { grupoRerender(); abrirGrupoCompras(gid); }
 }
 function abrirGrupoCompras(gid) {
   const lista = saleGrupoVendas(gid);
   if (lista.length < 2) { grupoFechar(); return; }
   const t = grupoTotais(lista);
-  const compras = lista.map(v => {
-    const falta = saleFaltaReceber(v);
-    return `<div style="border:1px solid var(--border,#E2E2E2);border-radius:12px;padding:10px 12px;margin-bottom:8px;">
-      <div style="display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:space-between;align-items:center;"><strong>nº ${escapeHtml(String(v.numeroVenda || '—'))} · compra em ${fmtDate(v.data)}</strong><span class="pill ${falta > 0.009 ? 'pill-amber' : 'pill-green'}">${falta > 0.009 ? 'Falta ' + fmtBR(falta) : 'Paga'}</span></div>
-      <div class="form-help" style="margin:4px 0;">${escapeHtml(v.produto || '')}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><span style="margin-right:auto;">Valor <b>${fmtBR(v.valor)}</b> · recebido ${fmtBR(saleJaRecebido(v))}</span>
-        ${!saleIsAnotado(v) ? `<button type="button" class="btn btn-small" onclick="grupoLancarPeloTotal('${v.id}')" data-tooltip="Esta compra está como paga. Clique para controlar o pagamento dela pelo total.">Ainda não foi paga</button>` : ''}
-        ${v.pagamentoDetalhes?.antesDeUnificar ? `<button type="button" class="btn btn-small" onclick="grupoVoltarComoEstava('${v.id}')">Voltar como estava</button>` : ''}
-        <button type="button" class="btn btn-small" onclick="closeVerMais();grupoFechar();verMaisVenda('${v.id}')">Ver venda</button>
-        <button type="button" class="btn btn-small" onclick="grupoTirar('${v.id}')">Separar</button></div>
-    </div>`;
-  }).join('');
-  const porPag = new Map(); const avulsos = [];
+  const compras = lista.map(v => `<div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border,#E2E2E2);">
+      <div style="flex:1 1 220px;min-width:0;"><strong>${fmtDate(v.data)} · nº ${escapeHtml(String(v.numeroVenda || '—'))}</strong><div class="form-help" style="margin:2px 0 0;">${escapeHtml(v.produto || '')}</div></div>
+      <strong>${fmtBR(v.valor)}</strong>
+      <button type="button" class="btn btn-small" onclick="grupoFechar();verMaisVenda('${v.id}')">Ver venda</button>
+      <button type="button" class="btn btn-small" onclick="grupoTirar('${v.id}')">Separar</button>
+    </div>`).join('');
+  const porPag = new Map(); const porCompra = [];
   lista.forEach(v => {
-    saleAnotadoRegistrados(v).filter(p => p.grupoPag).forEach(p => { const g = porPag.get(p.grupoPag) || { data: p.data, forma: p.forma || '', valor: 0, vendas: [] }; g.valor = round2(g.valor + Number(p.valor)); g.vendas.push(v.numeroVenda); porPag.set(p.grupoPag, g); });
-    saleRevenueEntries(v).forEach(e => avulsos.push({ data: String(e.data || '').slice(0, 10), valor: e.valor, n: v.numeroVenda }));
-    saleAnotadoRegistrados(v).filter(p => p.grupoPag).forEach(p => { const i = avulsos.findIndex(a => a.n === v.numeroVenda && a.data === p.data && Math.abs(a.valor - Number(p.valor)) < 0.005); if (i >= 0) avulsos.splice(i, 1); });
+    const doTotal = saleAnotadoRegistrados(v).filter(p => p.grupoPag);
+    doTotal.forEach(p => { const g = porPag.get(p.grupoPag) || { data: p.data, forma: p.forma || '', valor: 0 }; g.valor = round2(g.valor + Number(p.valor)); porPag.set(p.grupoPag, g); });
+    const resto = saleRevenueEntries(v).map(e => ({ data: String(e.data || '').slice(0, 10), valor: e.valor, n: v.numeroVenda }));
+    doTotal.forEach(p => { const i = resto.findIndex(a => a.data === p.data && Math.abs(a.valor - Number(p.valor)) < 0.005); if (i >= 0) resto.splice(i, 1); });
+    porCompra.push(...resto);
   });
   const linhasPag = [
-    ...[...porPag.entries()].map(([pid, g]) => ({ data: g.data, html: `<span><b>${fmtDate(g.data)}</b> — ${fmtBR(g.valor)} ${escapeHtml(g.forma)} <small style="color:var(--text-2,#8A8A8A)">no total (venda ${g.vendas.map(n => 'nº ' + n).join(', ')})</small></span><button type="button" class="btn btn-small btn-danger" onclick="grupoDesfazerPagamento('${gid}','${pid}')">Desfazer</button>` })),
-    ...avulsos.map(a => ({ data: a.data, html: `<span><b>${fmtDate(a.data)}</b> — ${fmtBR(a.valor)} <small style="color:var(--text-2,#8A8A8A)">na venda nº ${escapeHtml(String(a.n || '—'))}</small></span>` }))
+    ...[...porPag.entries()].map(([pid, g]) => ({ data: g.data, html: `<span><b>${fmtDate(g.data)}</b> — ${fmtBR(g.valor)} ${escapeHtml(g.forma)}</span><button type="button" class="btn btn-small btn-danger" onclick="grupoDesfazerPagamento('${gid}','${pid}')">Desfazer</button>` })),
+    ...porCompra.map(a => ({ data: a.data, html: `<span><b>${fmtDate(a.data)}</b> — ${fmtBR(a.valor)} <small style="color:var(--text-2,#8A8A8A)">registrado na compra nº ${escapeHtml(String(a.n || '—'))}</small></span>` }))
   ].sort((a, b) => a.data.localeCompare(b.data));
+  const marcadasComoPagas = lista.some(v => !saleIsAnotado(v));
+  const registrar = t.falta > 0.009 ? `<div class="vm-section"><div class="vm-section-title">Registrar novo pagamento</div>
+      ${grupoCamposPagoHtml('gr', t.falta)}
+      <button type="button" class="btn btn-primary" onclick="grupoRegistrarPagamento('${gid}')">Registrar pagamento</button></div>` : '';
+  const definir = `<div class="vm-section"><div class="vm-section-title">${marcadasComoPagas ? 'Ele pagou só uma parte? Informe quanto' : 'Corrigir o valor que ele já pagou'}</div>
+      ${marcadasComoPagas ? '<div class="form-help" style="margin:0 0 8px;">Hoje estas compras estão registradas como pagas. Informe quanto ele pagou do total e o sistema mostra quanto falta.</div>' : ''}
+      ${grupoCamposPagoHtml('gd')}
+      <button type="button" class="btn ${marcadasComoPagas ? 'btn-primary' : 'btn-soft'}" onclick="grupoDefinirPago('${gid}')">Salvar valor pago</button></div>`;
   grupoModal(`<div class="modal-title">Compras unificadas — ${escapeHtml(lista[0].cliente || '')}</div>
-    <div class="vm-stats" style="grid-template-columns:repeat(3,minmax(0,1fr));"><div class="s"><div class="l">Total das compras</div><div class="v">${fmtBR(t.total)}</div></div><div class="s"><div class="l">Recebido</div><div class="v">${fmtBR(t.recebido)}</div></div><div class="s"><div class="l">Falta receber</div><div class="v">${fmtBR(t.falta)}</div></div></div>
+    <div class="vm-stats" style="grid-template-columns:repeat(3,minmax(0,1fr));"><div class="s"><div class="l">Total das compras</div><div class="v">${fmtBR(t.total)}</div></div><div class="s"><div class="l">Ele pagou</div><div class="v">${fmtBR(t.recebido)}</div></div><div class="s"><div class="l">Falta pagar</div><div class="v">${fmtBR(t.falta)}</div></div></div>
+    ${marcadasComoPagas ? definir : ''}
+    ${registrar}
+    <div class="vm-section"><div class="vm-section-title">Pagamentos</div>${linhasPag.length ? linhasPag.map(l => `<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#E2E2E2);">${l.html}</div>`).join('') : '<div class="form-help">Nenhum pagamento ainda.</div>'}</div>
     <div class="vm-section"><div class="vm-section-title">Compras (${lista.length})</div>${compras}</div>
-    <div class="vm-section"><div class="vm-section-title">Pagamentos recebidos</div>${linhasPag.length ? linhasPag.map(l => `<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,#E2E2E2);">${l.html}</div>`).join('') : '<div class="form-help">Nenhum pagamento ainda.</div>'}</div>
-    ${t.falta > 0.009 ? `<div class="vm-section"><div class="vm-section-title">Registrar pagamento no total</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;">
-        <div style="min-width:0"><label class="form-label">Valor (R$)</label><input type="text" inputmode="decimal" class="form-input" id="grupo-valor" value="${String(t.falta.toFixed(2)).replace('.', ',')}"></div>
-        <div style="min-width:0"><label class="form-label">Pago em</label><input type="date" class="form-input" id="grupo-data" value="${isoToday()}"></div>
-        <div style="min-width:0"><label class="form-label">Forma</label><select class="form-input" id="grupo-forma"><option>Pix Chave</option><option>Pix Qr Code</option><option>Dinheiro</option><option>Débito</option><option>Crédito</option><option>Crédito à vista</option></select></div>
-        <button type="button" class="btn btn-primary" onclick="grupoRegistrarPagamento('${gid}')">Registrar</button>
-      </div></div>` : ''}
-    <div class="form-actions"><button type="button" class="btn" onclick="grupoFechar()">Fechar</button></div>`);
+    ${marcadasComoPagas ? '' : definir}
+    <div class="form-actions"><button type="button" class="btn" onclick="grupoDesfazerUniao('${gid}')">Desfazer a união</button><button type="button" class="btn" onclick="grupoFechar()">Fechar</button></div>`);
+  ['gd', 'gr'].forEach(pre => { const el = document.getElementById(pre + '-previa'); if (el) { el.dataset.total = pre === 'gd' ? t.total : t.falta; grupoPrevia(pre); } });
 }
 async function grupoRegistrarPagamento(gid) {
   if (grupoSalvando) return;
   const lista = saleGrupoVendas(gid); const t = grupoTotais(lista);
-  const valor = round2(parseMoneyValue(document.getElementById('grupo-valor').value) || 0);
-  const data = document.getElementById('grupo-data').value;
-  const forma = document.getElementById('grupo-forma').value;
-  if (!(valor > 0)) { alert('Informe o valor recebido.'); return; }
-  if (!data) { alert('Informe o dia em que foi pago.'); return; }
-  if (valor > t.falta + 0.009) { alert('O valor é maior do que falta receber (' + fmtBR(t.falta) + ').'); return; }
+  const info = grupoLerPago('gr');
+  if (!info || info.erro || !(info.valor > 0)) { alert((info && info.erro) || 'Informe o valor recebido.'); return; }
+  if (info.valor > t.falta + 0.009) { alert('O valor é maior do que falta receber (' + fmtBR(t.falta) + ').'); return; }
   const pid = 'gp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-  let resta = valor;
+  let resta = info.valor;
   grupoSalvando = true;
   try {
     for (const v of lista) {
       if (resta <= 0.004) break;
       const parte = round2(Math.min(resta, saleFaltaReceber(v)));
       if (parte <= 0) continue;
-      const ok = await salvarVendaPagamento(v.id, pd => ({ pd: { ...pd, anotadoPagamentos: [...(pd.anotadoPagamentos || []), { valor: parte, data, forma, grupoPag: pid }] } }));
+      const ok = await salvarVendaPagamento(v.id, pd => ({ pd: { ...pd, anotadoPagamentos: [...(pd.anotadoPagamentos || []), { valor: parte, data: info.data, forma: info.forma, grupoPag: pid }] } }));
       if (!ok) { alert('O pagamento ficou incompleto. Use "Desfazer" na lista e registre de novo.'); break; }
       resta = round2(resta - parte);
     }
@@ -24835,36 +24921,30 @@ async function grupoDesfazerPagamento(gid, pid) {
   grupoRerender();
   abrirGrupoCompras(gid);
 }
-// Compra que estava como paga passa a ser controlada pelo total. Dá para voltar como estava.
-async function grupoLancarPeloTotal(id) {
-  const v = findVendaAny(id); if (!v || grupoSalvando) return;
-  const entradas = saleRevenueEntries(v);
-  if (!confirm('A venda nº ' + (v.numeroVenda || '') + ' está como paga (' + entradas.map(e => fmtBR(e.valor) + ' em ' + fmtDate(e.data)).join(', ') + ').\n\nSe continuar, esse valor SAI do faturamento desse dia e a compra fica em aberto, para você registrar no total o que foi pago de verdade. Dá para voltar como estava. Continuar?')) return;
+// Desfaz a união: cada compra volta ao pagamento que tinha antes de informar o valor do total.
+async function grupoDesfazerUniao(gid) {
+  if (grupoSalvando) return;
+  const lista = saleGrupoVendas(gid);
+  const voltam = lista.some(v => v.pagamentoDetalhes?.antesDeUnificar);
+  if (!confirm('Desfazer a união destas compras?' + (voltam ? '\n\nCada compra volta a ter o pagamento que tinha antes, e os valores informados no total são removidos.' : ''))) return;
   grupoSalvando = true;
   try {
-    await salvarVendaPagamento(id, (pd, venda) => {
-      const antesDeUnificar = { pagamento: venda.pagamento, detalhes: JSON.parse(JSON.stringify(venda.pagamentoDetalhes || {})) };
-      delete pd.divisao; delete pd.datasPorForma; delete pd.recebimentos; delete pd.dataPagamento; delete pd.parcelas; delete pd.anotadoPagamentos;
-      return { pagamento: 'Anotado', pd: { ...pd, antesDeUnificar } };
-    });
+    for (const v of lista) {
+      const ok = await salvarVendaPagamento(v.id, pd => {
+        const antes = pd.antesDeUnificar;
+        if (antes) return { pagamento: antes.pagamento, pd: { ...antes.detalhes } };
+        delete pd.grupo; return { pd };
+      });
+      if (!ok) break;
+    }
   } finally { grupoSalvando = false; }
+  grupoFechar();
   grupoRerender();
-  abrirGrupoCompras(saleGrupoId(findVendaAny(id)));
-}
-async function grupoVoltarComoEstava(id) {
-  const v = findVendaAny(id); const antes = v?.pagamentoDetalhes?.antesDeUnificar;
-  if (!antes || grupoSalvando) return;
-  if (saleAnotadoRegistrados(v).length && !confirm('Os pagamentos registrados no total para esta compra serão removidos. Continuar?')) return;
-  const gid = saleGrupoId(v);
-  grupoSalvando = true;
-  try { await salvarVendaPagamento(id, () => ({ pagamento: antes.pagamento, pd: { ...antes.detalhes, grupo: gid } })); } finally { grupoSalvando = false; }
-  grupoRerender();
-  abrirGrupoCompras(gid);
 }
 async function grupoTirar(id) {
   const v = findVendaAny(id); if (!v || grupoSalvando) return;
   const gid = saleGrupoId(v);
-  if (!confirm('Separar a venda nº ' + (v.numeroVenda || '') + ' do total unificado? Ela continua com os pagamentos que já tem.')) return;
+  if (!confirm('Separar a venda nº ' + (v.numeroVenda || '') + ' do total unificado? Ela continua com os pagamentos que estão nela.')) return;
   const lista = saleGrupoVendas(gid);
   const sair = lista.length <= 2 ? lista.map(o => o.id) : [id];
   grupoSalvando = true;
@@ -24875,6 +24955,9 @@ async function grupoTirar(id) {
 
 // Dia do pagamento dentro da venda (tudo que não é boleto nem Mercado Livre; boleto tem a própria seção).
 function vmDiasPagamentoHtml(r) {
+  // Compra unificada controlada pelo total: o pagamento é informado na janela do total.
+  const grupo = saleGrupoVendas(saleGrupoId(r));
+  if (grupo.length >= 2 && grupo.some(saleIsAnotado)) return '';
   const pagamento = canonicalPayment(r.pagamento || '');
   if (pagamento === 'Boleto' || /mercado\s*livre/i.test(r.pagamento || '') || r.doAlexandre) return '';
   const partes = salePartesPagamento(r);
