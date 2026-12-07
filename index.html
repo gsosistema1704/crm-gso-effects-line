@@ -11918,6 +11918,12 @@ body.theme-dark .fx-rapido-ok { color: #86D9A6; }
 .cmp-tampa { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); margin-top: 4px; cursor: pointer; }
 .cmp-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 2px; margin: 8px 0; border-top: 1px dashed var(--border, #D6D6D6); font-size: 13px; color: var(--text-2); }
 .cmp-total b { font-size: 20px; color: var(--text); }
+.cmp-chips { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#modal-compra .cmp-chips button { min-height: 0; padding: 4px 10px !important; font-size: 12px; font-weight: 600; border-radius: 999px; border: 1px solid var(--border, #D6D6D6) !important; background: transparent !important; color: var(--text) !important; box-shadow: none !important; cursor: pointer; }
+#modal-compra .cmp-chips button.ativo { background: #2a6fc9 !important; border-color: #2a6fc9 !important; color: #fff !important; }
+#modal-compra .form-actions { flex-wrap: wrap; }
+body:has(#modal-compra.show) #gso-fab-row { display: none !important; }
+#modal-compra .cmp-ver { margin-right: auto; }
 .cmp-erro { color: #B0322F; font-size: 13px; min-height: 0; margin-top: 8px; }
 @media (max-width: 640px) { .cmp-cab { grid-template-columns: minmax(0, 1fr); } .cmp-itens-cab { display: none; } .cmp-lin { grid-template-columns: minmax(0, 1fr) 90px 34px; } .cmp-lin-item { grid-column: 1 / -1; } .cmp-card summary { flex-wrap: wrap; } }
 /* ---- Demonstrativo do mês: blocos minimizáveis, linhas editáveis e menu de categoria ---- */
@@ -13386,16 +13392,18 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
         <div class="form-help" style="margin:-4px 0 12px">Cada item entra no estoque assim que você registrar.</div>
         <div class="cmp-cab">
           <div><label class="form-label">Data da compra</label><input class="form-input" type="date" id="compra-data"></div>
-          <div><label class="form-label">Fornecedor</label><input class="form-input" id="compra-fornecedor" list="compra-fornecedores" placeholder="Quem vendeu"><datalist id="compra-fornecedores"></datalist></div>
+          <div><label class="form-label">Empresa (de quem comprou)</label><input class="form-input" id="compra-fornecedor" list="compra-fornecedores" placeholder="Nome da empresa" oninput="Lab.compraMarcarEmpresa()"><datalist id="compra-fornecedores"></datalist>
+            <div class="cmp-chips"><button type="button" id="compra-chip-pg" onclick="Lab.compraEmpresa('P&amp;G')">P&amp;G</button><button type="button" id="compra-chip-outra" onclick="Lab.compraEmpresa('')">Outra empresa</button></div></div>
           <div><label class="form-label">Nota / pedido (opcional)</label><input class="form-input" id="compra-nf" placeholder="Nº da nota"></div>
         </div>
-        <div class="cmp-itens-cab"><span>Item comprado</span><span>Quantidade</span><span>Valor total (R$)</span><span></span></div>
+        <div class="cmp-itens-cab"><span>Item comprado</span><span>Quantidade</span><span>Valor pago (R$)</span><span></span></div>
         <div id="compra-itens"></div>
         <button type="button" class="btn btn-small" onclick="Lab.compraAddLinha()">+ Adicionar item</button>
         <div class="cmp-total"><span>Total da compra</span><b id="compra-total">R$ 0,00</b></div>
         <div><label class="form-label">Observação (opcional)</label><input class="form-input" id="compra-obs" placeholder="ex.: frete incluso, pago no boleto..."></div>
         <div id="compra-erro" class="cmp-erro"></div>
         <div class="form-actions">
+          <button type="button" class="btn cmp-ver" onclick="Lab.verComprasRegistradas()">Ver compras registradas</button>
           <button class="btn" onclick="Lab.closeModal('modal-compra')">Cancelar</button>
           <button class="btn btn-primary" id="compra-salvar" onclick="Lab.salvarCompra()">Registrar e dar entrada no estoque</button>
         </div>
@@ -37235,6 +37243,51 @@ function atualizarBotaoEncaixotar() {
     row.insertBefore(b, row.firstChild);
   }
   b.style.display = admin ? '' : 'none';
+  atualizarBotaoCompra(b, admin);
+}
+// Atalho "Registrar compra", ao lado das caixas montadas: lança o que foi comprado e o estoque soma sozinho.
+function atualizarBotaoCompra(vizinho, admin) {
+  let b = document.getElementById('gso-compra-fab');
+  if (!b) {
+    if (!admin || !vizinho || !vizinho.parentNode) return;
+    b = document.createElement('button');
+    b.id = 'gso-compra-fab'; b.className = 'gso-theme-fab'; b.type = 'button';
+    b.title = 'Registrar compra (o que chegou, de qual empresa e quanto foi pago)';
+    b.setAttribute('aria-label', 'Registrar compra');
+    b.innerHTML = '<span class="gso-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h2.4l2.4 11.2h10.9l2.3-8H6"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg></span><span class="gso-lb">Registrar compra</span>';
+    const st = document.createElement('style');
+    st.textContent = '#gso-compra-fab { background: #2a6fc9 !important; border-color: #2a6fc9 !important; box-shadow: 0 6px 16px rgba(42,111,201,.38) !important; }' +
+      '#gso-compra-fab:hover { filter: brightness(1.08); transform: translateY(-2px); }' +
+      '#gso-compra-fab, #gso-compra-fab * { color: #fff !important; }' +
+      '#gso-fab-row #gso-compra-fab svg { stroke: #fff !important; width: 16px !important; height: 16px !important; }';
+    document.head.appendChild(st);
+    b.addEventListener('click', () => abrirCompraRapida(b));
+    vizinho.parentNode.insertBefore(b, vizinho);
+  }
+  b.style.display = admin ? '' : 'none';
+}
+async function abrirCompraRapida(botao) {
+  if (!encaixotarEhAdmin()) { alert('Só administradores podem registrar compras.'); return; }
+  if (botao) botao.disabled = true;
+  try { await loadInsumos(); await loadCompras(); abrirCompra(); }
+  catch (e) { alert('Não consegui abrir o registro de compra: ' + (e.message || e)); }
+  if (botao) botao.disabled = false;
+}
+function compraMarcarEmpresa() {
+  const v = (document.getElementById('compra-fornecedor').value || '').trim().toLowerCase();
+  document.getElementById('compra-chip-pg').classList.toggle('ativo', v === 'p&g');
+  document.getElementById('compra-chip-outra').classList.toggle('ativo', !!v && v !== 'p&g');
+}
+function compraEmpresa(nome) {
+  const campo = document.getElementById('compra-fornecedor');
+  if (nome) campo.value = nome;
+  else { if (campo.value.trim().toLowerCase() === 'p&g') campo.value = ''; campo.focus(); }
+  compraMarcarEmpresa();
+}
+function verComprasRegistradas() {
+  closeModal('modal-compra');
+  state.irParaCompras = true;
+  window.navTo('laboratorio');
 }
 try { atualizarBotaoEncaixotar(); } catch (e) { /* state.user ainda não carregou: o intervalo tenta de novo */ }
 setInterval(() => { try { atualizarBotaoEncaixotar(); } catch (e) {} }, 2000);
@@ -38430,7 +38483,9 @@ async function renderIndicadores() {
 
   function abrir() {
     Promise.all([loadInsumos(), loadProdutos(), loadLotes()]).then(function () {
-      navTo('lotes');
+      var irCompras = state.irParaCompras; state.irParaCompras = false;
+      navTo(irCompras ? 'insumos' : 'lotes');
+      if (irCompras) switchInsumosTab('compras');
       sincronizarCustosComCalculadora();
     });
   }
@@ -38682,8 +38737,8 @@ function compraLinhaHtml() {
   return `<div class="cmp-lin">
     <div class="cmp-lin-item"><select class="form-input cmp-insumo" onchange="Lab.compraLinhaMudou(this)">${compraOpcoesInsumos()}</select>
       <label class="cmp-tampa hidden"><input type="checkbox" class="cmp-tampa-chk" checked> entrar as tampas junto</label></div>
-    <input class="form-input cmp-qtd" type="text" inputmode="decimal" placeholder="0" oninput="Lab.compraRecalc()">
-    <input class="form-input cmp-valor" type="text" inputmode="decimal" placeholder="0,00" oninput="Lab.compraRecalc()">
+    <input class="form-input cmp-qtd" type="text" inputmode="decimal" placeholder="Quant." oninput="Lab.compraRecalc()">
+    <input class="form-input cmp-valor" type="text" inputmode="decimal" placeholder="Valor pago" oninput="Lab.compraRecalc()">
     <button type="button" class="btn btn-small" title="Remover item" onclick="Lab.compraRemoverLinha(this)">✕</button>
   </div>`;
 }
@@ -38704,14 +38759,15 @@ function compraRecalc() {
 }
 function abrirCompra() {
   if (!state.insumos.length) { alert('Cadastre os insumos antes de registrar uma compra.'); return; }
-  document.getElementById('compra-data').value = new Date().toISOString().slice(0, 10);
+  const agora = new Date();
+  document.getElementById('compra-data').value = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   document.getElementById('compra-fornecedor').value = '';
   document.getElementById('compra-nf').value = '';
   document.getElementById('compra-obs').value = '';
   document.getElementById('compra-erro').textContent = '';
   document.getElementById('compra-fornecedores').innerHTML = [...new Set(state.insumos.map(i => i.fornecedor).concat((state.compras || []).map(c => c.fornecedor)).filter(Boolean))].sort().map(f => `<option value="${escapeHtml(f)}">`).join('');
   document.getElementById('compra-itens').innerHTML = '';
-  compraAddLinha(); compraRecalc();
+  compraAddLinha(); compraRecalc(); compraMarcarEmpresa();
   const modal = document.getElementById('modal-compra');
   if (modal && modal.parentNode !== document.body) document.body.appendChild(modal);
   openModal('modal-compra');
@@ -38745,7 +38801,7 @@ async function registrarCompra(dados) {
   try { await comprasGravar(lista => lista.push(compra)); }
   catch (e) { await loadInsumos(); renderInsumos(); throw new Error('O estoque já recebeu os itens, mas não consegui guardar a compra: ' + (e.message || e)); }
   try { await loadInsumos(); renderInsumos(); } catch (e) { console.warn(e); }
-  renderCompras();
+  try { renderCompras(); } catch (e) { console.warn(e); }
   return { compra, falhas };
 }
 async function salvarCompra() {
@@ -38765,7 +38821,9 @@ async function salvarCompra() {
   try {
     const r = await registrarCompra({ data: document.getElementById('compra-data').value, fornecedor: document.getElementById('compra-fornecedor').value, nf: document.getElementById('compra-nf').value, obs: document.getElementById('compra-obs').value, itens });
     closeModal('modal-compra');
-    if (r.falhas.length) alert('Compra registrada, mas alguns itens não entraram no estoque:\n\n' + r.falhas.join('\n'));
+    const saldo = id => { const x = state.insumos.find(i => i.id === id); return x ? fmtNum(x.estoque) : '—'; };
+    const linhas = r.compra.itens.filter(i => i.entrou !== false).map(i => `• ${fmtNum(i.qtd)} ${i.unidade} de ${i.titulo}: estoque agora ${saldo(i.insumoId)}` + (i.tampaId ? `\n• ${fmtNum(i.tampaQtd)} tampas junto: estoque agora ${saldo(i.tampaId)}` : ''));
+    alert('✅ Compra registrada' + (r.compra.fornecedor ? ' · ' + r.compra.fornecedor : '') + ' · R$ ' + fmtBR(r.compra.total) + (linhas.length ? '\n\n' + linhas.join('\n') : '') + (r.falhas.length ? '\n\nNÃO entraram no estoque:\n' + r.falhas.join('\n') : ''));
   } catch (e) { erro.textContent = e.message || String(e); }
   btn.disabled = false;
 }
@@ -38852,6 +38910,7 @@ async function excluirCompra(id) {
     navTo: navTo,
     switchInsumosTab: switchInsumosTab,
     renderCompras: renderCompras, abrirCompra: abrirCompra, salvarCompra: salvarCompra, excluirCompra: excluirCompra, registrarCompra: registrarCompra, loadCompras: loadCompras,
+    compraMarcarEmpresa: compraMarcarEmpresa, compraEmpresa: compraEmpresa, verComprasRegistradas: verComprasRegistradas,
     compraAddLinha: compraAddLinha, compraRemoverLinha: compraRemoverLinha, compraLinhaMudou: compraLinhaMudou, compraRecalc: compraRecalc,
     openAjusteModal: openAjusteModal,
     recarregarEstoque: async function () { try { await loadInsumos(); var v = document.getElementById('view-insumos'); if (v && !v.classList.contains('hidden')) renderInsumos(); } catch (e) {} },
