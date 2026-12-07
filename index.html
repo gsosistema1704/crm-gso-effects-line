@@ -38943,7 +38943,7 @@ async function excluirCompra(id) {
     const client = getSupabaseClient();
     const { data, error } = await client.from('gso_cotacao_produtos').select('*').eq('ativo', true).order('nome', { ascending: true });
     if (error) { console.error(error); return; }
-    state.produtos = data || [];
+    state.produtos = (data || []).map(p => ({ ...p, nome: (p.nome || '').trim() }));
   }
   async function loadFornecedores() {
     const client = getSupabaseClient();
@@ -38955,7 +38955,7 @@ async function excluirCompra(id) {
     const client = getSupabaseClient();
     const { data, error } = await client.from('gso_cotacoes').select('*').order('data', { ascending: true });
     if (error) { console.error(error); return; }
-    state.cotacoes = data || [];
+    state.cotacoes = (data || []).map(c => ({ ...c, produto: (c.produto || '').trim() }));
   }
   async function loadMedidasCaixas() {
     const client = getSupabaseClient();
@@ -39165,7 +39165,7 @@ async function excluirCompra(id) {
       const lista = state.cotacoes.filter(c => c.produto === produto);
       const doDia = menorPorDia(lista.filter(c => c.fornecedor === melhor.fornecedor && c.data === melhor.dataAtual))[0];
       const cad = state.produtos.find(p => p.nome.trim() === produto.trim());
-      return { produto, melhor, qtd: lista.length, unidade: (doDia && doDia.unidade_cotada) || '', embalagem: !!cad && cad.unidade === 'unid.' };
+      return { produto, melhor, qtd: lista.length, unidade: (doDia && doDia.unidade_cotada) || '', embalagem: (!!cad && cad.unidade === 'unid.') || lista.some(c => c.unidade_cotada === 'unid.') };
     }).filter(Boolean).sort((a, b) => b.qtd - a.qtd || a.produto.localeCompare(b.produto));
     if (!itens.length) { caixa.innerHTML = '<div class="card"><div class="table-empty">Sem cotações registradas ainda.</div></div>'; return; }
 
