@@ -12392,13 +12392,34 @@ body.theme-dark #view-laboratorio .btn-amber { background: rgba(216, 168, 68, .1
 .cot-dd-item em { margin-left: auto; font-size: 10.5px; color: var(--text-2); font-style: normal; flex-shrink: 0; }
 .cot-dd-item.sem span { color: var(--text-2); }
 .cot-chart-titulo { font-size: 13px; font-weight: 800; margin-bottom: 10px; }
-.cot-hbar-wrap { display: flex; flex-direction: column; gap: 8px; }
-.cot-hbar-row { display: flex; align-items: center; gap: 10px; }
-.cot-hbar-label { width: 34%; max-width: 220px; flex-shrink: 0; font-size: 12.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cot-hbar-track { flex: 1; height: 14px; background: var(--glass-hairline, var(--border)); border-radius: 7px; overflow: hidden; }
-.cot-hbar-fill { height: 100%; border-radius: 7px; min-width: 3px; }
-.cot-hbar-value { width: 78px; flex-shrink: 0; text-align: right; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
-@media (max-width: 700px) { .cot-hbar-label { width: 40%; font-size: 11.5px; } .cot-hbar-value { width: 64px; font-size: 11.5px; } }
+.cot-s0 { --c: #257de0; } .cot-s1 { --c: #f47230; } .cot-s2 { --c: #00b894; } .cot-s3 { --c: #f2a600; }
+.cot-s4 { --c: #ee7fac; } .cot-s5 { --c: #008a17; } .cot-s6 { --c: #6a4ce2; } .cot-s7 { --c: #ec4647; }
+body.theme-dark .cot-s0 { --c: #338ced; } body.theme-dark .cot-s1 { --c: #e76624; } body.theme-dark .cot-s2 { --c: #00a888; } body.theme-dark .cot-s3 { --c: #d28e05; }
+body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23; } body.theme-dark .cot-s6 { --c: #9887ef; } body.theme-dark .cot-s7 { --c: #eb6263; }
+#cotPainelChart.cot-sem-card { background: none; border: 0; box-shadow: none; padding: 0; backdrop-filter: none; }
+.cot-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); }
+.cot-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.cot-legenda i { width: 14px; height: 3px; border-radius: 2px; background: var(--c); flex-shrink: 0; }
+.cot-secao { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin: 18px 0 10px; }
+.cot-secao h4 { margin: 0; font-size: 13px; font-weight: 800; color: var(--text); }
+.cot-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.cot-mini { min-width: 0; text-align: left; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--glass-border, var(--border)); border-radius: 14px; padding: 12px 14px 8px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.cot-mini:hover, .cot-mini:focus-visible { border-color: var(--text-2); }
+.cot-mini-nome { font-size: 13px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cot-mini-preco { font-size: 20px; font-weight: 800; line-height: 1.2; }
+.cot-mini-preco small { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.cot-mini-quem { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); min-width: 0; }
+.cot-mini-quem i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.cot-mini-quem span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cot-plot { position: relative; min-width: 0; width: 100%; }
+.cot-plot svg { display: block; width: 100%; overflow: visible; }
+.cot-plot text { font-size: 10.5px; fill: var(--text-2); }
+.cot-plot text.forte { font-size: 11.5px; font-weight: 700; fill: var(--text); }
+.cot-tip { position: fixed; z-index: 9999; pointer-events: none; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 8px 10px; font-size: 12px; max-width: 280px; display: none; }
+.cot-tip b { font-variant-numeric: tabular-nums; }
+.cot-tip-linha { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.cot-tip-linha i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.cot-tip small { color: var(--text-2); }
 #view-cotacoes .rankings-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 16px !important; align-items: start !important;}
 @media (max-width: 900px) {#view-cotacoes .rankings-grid { grid-template-columns: 1fr !important;}}
 #view-cotacoes .kpi-card-grid { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 12px !important;}
@@ -38963,6 +38984,13 @@ async function excluirCompra(id) {
   function produtoNomes() { return state.produtos.map(p => p.nome); }
   function fornecedorNomes() { return state.fornecedores.map(f => f.nome); }
 
+  // Várias cotações no mesmo dia (outra embalagem ou forma de pagamento): vale a menor.
+  function menorPorDia(lista) {
+    const dia = {};
+    lista.forEach(c => { if (!dia[c.data] || Number(c.valor_unitario) < Number(dia[c.data].valor_unitario)) dia[c.data] = c; });
+    return Object.keys(dia).sort().map(d => dia[d]);
+  }
+
   // Para um produto, monta a comparação atual x inicial por fornecedor (preço = valor_unitario
   // da cotação mais recente / mais antiga daquele fornecedor pra aquele produto).
   function comparativoPorProduto(produto) {
@@ -38971,7 +38999,7 @@ async function excluirCompra(id) {
       (porFornecedor[c.fornecedor] = porFornecedor[c.fornecedor] || []).push(c);
     });
     return fornecedorNomes().map(nome => {
-      const lista = (porFornecedor[nome] || []).slice().sort((a, b) => a.data.localeCompare(b.data));
+      const lista = menorPorDia(porFornecedor[nome] || []);
       if (!lista.length) return { fornecedor: nome, temDados: false };
       const atual = lista[lista.length - 1];
       const inicial = lista[0];
@@ -38989,46 +39017,183 @@ async function excluirCompra(id) {
   // e como aqui geralmente só tem 1-2 fornecedores por produto, ficava tudo cinza.
   const COT_PALETTE = ['#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#EF4444', '#14B8A6', '#F97316'];
 
-  function barChartSvg(comDados) {
-    if (!comDados.length) return `<div class="table-empty">Sem cotações registradas para este produto ainda.</div>`;
-    const w = 720, h = 220, padB = 40, padT = 24, gap = 18;
-    const barW = Math.min(72, (w - gap * (comDados.length - 1)) / comDados.length);
-    const totalW = comDados.length * barW + (comDados.length - 1) * gap;
-    const startX = Math.max(0, (w - totalW) / 2);
-    const maxV = Math.max(...comDados.map(c => c.precoAtual));
-    const palette = COT_PALETTE;
-    const bars = comDados.map((c, idx) => {
-      const x = startX + idx * (barW + gap);
-      const barH = maxV ? Math.round((c.precoAtual / maxV) * (h - padT - padB)) : 0;
-      const y = h - padB - barH;
-      const label = c.fornecedor.length > 14 ? c.fornecedor.slice(0, 13) + '…' : c.fornecedor;
-      return `<g>
-        <rect x="${x}" y="${y}" width="${barW}" height="${Math.max(barH, 3)}" rx="4" fill="${palette[idx % palette.length]}"></rect>
-        <text x="${x + barW / 2}" y="${h - padB + 16}" text-anchor="middle" font-size="10" fill="${CHART_TXT}">${escapeHtml(label)}</text>
-        <text x="${x + barW / 2}" y="${y - 7}" text-anchor="middle" font-size="11" font-weight="700" fill="${CHART_TXT_STRONG}">${fmtBR(c.precoAtual)}</text>
-      </g>`;
-    }).join('');
-    return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;max-height:240px;display:block;">${bars}</svg>`;
+  // Cor fixa por fornecedor: os três de matéria-prima ficam com as três cores mais distintas.
+  const COT_ORDEM_CORES = ['Alpha Química', 'Nova Quimica do Sul', 'Quimicamar'];
+  function corFornecedor(nome) {
+    const outros = fornecedoresFiltro().filter(n => !COT_ORDEM_CORES.includes(n));
+    const i = COT_ORDEM_CORES.indexOf(nome);
+    return 'cot-s' + (i >= 0 ? i : (3 + Math.max(0, outros.indexOf(nome))) % 8);
   }
 
-  // Barras horizontais pro panorama "Todos os produtos" — com muitos produtos e preços em
-  // faixas bem diferentes (ex.: R$1 a R$250), barras verticais colidem nome com nome e a
-  // barra pequena some do lado da grande. Uma linha por produto resolve os dois problemas.
-  function barChartHorizontalHtml(resumo) {
-    if (!resumo.length) return `<div class="table-empty">Sem cotações registradas ainda.</div>`;
-    const ordenado = resumo.slice().sort((a, b) => b.media - a.media);
-    const maxV = Math.max(...ordenado.map(r => r.media));
-    const palette = COT_PALETTE;
-    const linhas = ordenado.map((r, idx) => {
-      const pct = maxV ? Math.max((r.media / maxV) * 100, 2) : 0;
-      return `
-        <div class="cot-hbar-row">
-          <div class="cot-hbar-label" title="${escapeHtml(r.produto)}">${escapeHtml(r.produto)}</div>
-          <div class="cot-hbar-track"><div class="cot-hbar-fill" style="width:${pct}%;background:${palette[idx % palette.length]}"></div></div>
-          <div class="cot-hbar-value">${fmtBR(r.media)}</div>
-        </div>`;
+  function seriesDoProduto(produto) {
+    const porForn = {};
+    state.cotacoes.filter(c => c.produto === produto).forEach(c => { (porForn[c.fornecedor] = porForn[c.fornecedor] || []).push(c); });
+    return fornecedoresFiltro().filter(n => porForn[n]).map(nome => ({
+      nome, cor: corFornecedor(nome),
+      pontos: menorPorDia(porForn[nome]).map(c => ({ data: c.data, ms: new Date(c.data + 'T00:00:00').getTime(), v: Number(c.valor_unitario), un: c.unidade_cotada || '', cond: c.condicao_pagamento || '', emb: ((c.observacoes || '').match(/Embalagem de [\d,]+ (kg|L)/) || [''])[0] }))
+    }));
+  }
+
+  const COT_MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  function mesAno(ms) { const d = new Date(ms); return COT_MESES[d.getMonth()] + '/' + String(d.getFullYear()).slice(2); }
+  const plots = new WeakMap();
+
+  // Desenha na largura real do elemento, para o texto não esticar nem sobrar rolagem.
+  function desenharPlot(el, series, grande) {
+    const w = Math.floor(el.clientWidth);
+    if (!w) return;
+    const h = grande ? 300 : 96;
+    const padL = grande ? 62 : 4, padR = grande ? 74 : 6, padT = grande ? 14 : 6, padB = grande ? 26 : 16;
+    const todos = series.flatMap(s => s.pontos);
+    const minMs = Math.min(...todos.map(p => p.ms)), maxMs = Math.max(...todos.map(p => p.ms));
+    const minV = Math.min(...todos.map(p => p.v)), maxV = Math.max(...todos.map(p => p.v));
+    const folga = ((maxV - minV) || Math.max(1, minV * 0.2)) * 0.12;
+    const yMin = Math.max(0, minV - folga), yMax = maxV + folga;
+    const x = ms => maxMs === minMs ? (padL + w - padR) / 2 : padL + (ms - minMs) / (maxMs - minMs) * (w - padL - padR);
+    const y = v => padT + (yMax - v) / (yMax - yMin) * (h - padT - padB);
+    const f = n => n.toFixed(1);
+
+    let fundo = '';
+    if (grande) {
+      for (let i = 0; i <= 3; i++) {
+        const v = yMin + (yMax - yMin) * i / 3;
+        fundo += `<line x1="${padL}" x2="${w - padR}" y1="${f(y(v))}" y2="${f(y(v))}" style="stroke:var(--border)" stroke-width="1"></line><text x="${padL - 8}" y="${f(y(v) + 3.5)}" text-anchor="end">${fmtBR(v)}</text>`;
+      }
+      const n = maxMs === minMs ? 1 : Math.max(2, Math.min(7, Math.floor(w / 110)));
+      for (let i = 0; i < n; i++) {
+        const ms = n === 1 ? minMs : minMs + (maxMs - minMs) * i / (n - 1);
+        fundo += `<text x="${f(x(ms))}" y="${h - 6}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${mesAno(ms)}</text>`;
+      }
+    } else {
+      fundo = `<line x1="${padL}" x2="${w - padR}" y1="${h - padB}" y2="${h - padB}" style="stroke:var(--border)"></line>`
+        + (maxMs === minMs ? `<text x="${f(w / 2)}" y="${h - 3}" text-anchor="middle">${mesAno(minMs)}</text>`
+          : `<text x="${padL}" y="${h - 3}">${mesAno(minMs)}</text><text x="${w - padR}" y="${h - 3}" text-anchor="end">${mesAno(maxMs)}</text>`);
+    }
+
+    const marcas = series.map(s => {
+      const linha = s.pontos.length > 1 ? `<polyline points="${s.pontos.map(p => f(x(p.ms)) + ',' + f(y(p.v))).join(' ')}" fill="none" style="stroke:var(--c)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></polyline>` : '';
+      const ult = s.pontos[s.pontos.length - 1];
+      const pontos = (grande ? s.pontos : [ult]).map(p => `<circle cx="${f(x(p.ms))}" cy="${f(y(p.v))}" r="4" style="fill:var(--c);stroke:var(--card)" stroke-width="2"></circle>`).join('');
+      return `<g class="${s.cor}">${linha}${pontos}</g>`;
     }).join('');
-    return `<div class="cot-hbar-wrap">${linhas}</div>`;
+
+    // No gráfico grande, o preço atual de cada fornecedor fica escrito na ponta da linha.
+    let pontas = '';
+    if (grande) {
+      let anterior = -99;
+      series.map(s => s.pontos[s.pontos.length - 1]).sort((a, b) => y(a.v) - y(b.v)).forEach(p => {
+        const py = Math.max(y(p.v), anterior + 14); anterior = py;
+        pontas += `<text class="forte" x="${f(x(p.ms) + 9)}" y="${f(py + 4)}">${fmtBR(p.v)}</text>`;
+      });
+    }
+
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" height="${h}">${fundo}<line class="cot-mira" y1="${padT}" y2="${h - padB}" style="stroke:var(--text-2);display:none" stroke-dasharray="3 3"></line>${marcas}${pontas}</svg>`;
+    plots.set(el, { series, x, datas: [...new Set(todos.map(p => p.ms))].sort((a, b) => a - b), w });
+  }
+
+  function dicaEl() {
+    let t = document.getElementById('cot-tip');
+    if (!t) { t = document.createElement('div'); t.id = 'cot-tip'; t.className = 'cot-tip'; document.body.appendChild(t); }
+    return t;
+  }
+  function esconderDica() {
+    dicaEl().style.display = 'none';
+    document.querySelectorAll('#cotPainelChart .cot-mira').forEach(l => { l.style.display = 'none'; });
+  }
+  // Passando o mouse: linha vertical na data mais próxima e o preço de cada fornecedor naquele dia.
+  function mostrarDica(ev) {
+    const el = ev.target.closest && ev.target.closest('.cot-plot');
+    const d = el && plots.get(el);
+    if (!d) { esconderDica(); return; }
+    const r = el.getBoundingClientRect();
+    const px = (ev.clientX - r.left) * d.w / r.width;
+    const ms = d.datas.reduce((a, b) => Math.abs(d.x(b) - px) < Math.abs(d.x(a) - px) ? b : a);
+    esconderDica();
+    const mira = el.querySelector('.cot-mira');
+    mira.setAttribute('x1', d.x(ms)); mira.setAttribute('x2', d.x(ms)); mira.style.display = '';
+    const linhas = d.series.map(s => ({ s, p: s.pontos.find(p => p.ms === ms) })).filter(o => o.p).sort((a, b) => a.p.v - b.p.v);
+    const t = dicaEl();
+    t.innerHTML = `<b>${fmtDate(linhas[0].p.data)}</b>` + linhas.map(({ s, p }) =>
+      `<div class="cot-tip-linha ${s.cor}"><i></i><span>${escapeHtml(s.nome)}: <b>${fmtBR(p.v)}</b>${p.un ? ' / ' + escapeHtml(p.un) : ''}${p.cond || p.emb ? ' <small>· ' + escapeHtml([p.emb, p.cond].filter(Boolean).join(' · ')) + '</small>' : ''}</span></div>`).join('');
+    t.style.display = 'block';
+    t.style.left = Math.min(ev.clientX + 14, window.innerWidth - t.offsetWidth - 8) + 'px';
+    t.style.top = Math.max(8, ev.clientY - t.offsetHeight - 12) + 'px';
+  }
+
+  function legendaHtml(nomes) {
+    return `<div class="cot-legenda">${nomes.map(n => `<span class="${corFornecedor(n)}"><i></i>${escapeHtml(n)}</span>`).join('')}</div>`;
+  }
+
+  let painelLargura = 0;
+  function ligarPainel(caixa) {
+    if (caixa.dataset.ligado) return;
+    caixa.dataset.ligado = '1';
+    caixa.addEventListener('pointermove', mostrarDica);
+    caixa.addEventListener('pointerleave', esconderDica);
+    window.addEventListener('scroll', esconderDica, true);
+    if (window.ResizeObserver) new ResizeObserver(() => {
+      const w = caixa.clientWidth;
+      if (w && w !== painelLargura) { painelLargura = w; desenharPlots(caixa); }
+    }).observe(caixa);
+  }
+  function desenharPlots(caixa) {
+    caixa.querySelectorAll('.cot-plot').forEach(el => desenharPlot(el, seriesDoProduto(el.dataset.produto), el.dataset.grande === '1'));
+  }
+
+  function graficoProduto(produto) {
+    const caixa = document.getElementById('cotPainelChart');
+    caixa.className = 'card chart-card';
+    esconderDica();
+    const series = seriesDoProduto(produto);
+    if (!series.length) { caixa.innerHTML = '<div class="table-empty">Sem cotações registradas para este produto ainda.</div>'; return; }
+    caixa.innerHTML = `<div class="cot-secao" style="margin-top:0"><h4>Evolução do preço — ${escapeHtml(produto)}</h4>${legendaHtml(series.map(s => s.nome))}</div>
+      <div class="cot-plot" data-grande="1" data-produto="${escapeHtml(produto)}"></div>`;
+    ligarPainel(caixa);
+    painelLargura = caixa.clientWidth;
+    desenharPlots(caixa);
+  }
+
+  // Panorama: um cartão por produto, com quem está mais barato e a linha do preço no tempo.
+  function graficoTodos() {
+    const caixa = document.getElementById('cotPainelChart');
+    caixa.className = 'cot-sem-card';
+    esconderDica();
+    const itens = produtosFiltro().map(produto => {
+      const comDados = comparativoPorProduto(produto).filter(c => c.temDados);
+      if (!comDados.length) return null;
+      const melhor = comDados.reduce((a, b) => b.precoAtual < a.precoAtual ? b : a);
+      const lista = state.cotacoes.filter(c => c.produto === produto);
+      const doDia = menorPorDia(lista.filter(c => c.fornecedor === melhor.fornecedor && c.data === melhor.dataAtual))[0];
+      const cad = state.produtos.find(p => p.nome.trim() === produto.trim());
+      return { produto, melhor, qtd: lista.length, unidade: (doDia && doDia.unidade_cotada) || '', embalagem: !!cad && cad.unidade === 'unid.' };
+    }).filter(Boolean).sort((a, b) => b.qtd - a.qtd || a.produto.localeCompare(b.produto));
+    if (!itens.length) { caixa.innerHTML = '<div class="card"><div class="table-empty">Sem cotações registradas ainda.</div></div>'; return; }
+
+    const hoje = Date.now();
+    const cartao = it => {
+      const antiga = (hoje - new Date(it.melhor.dataAtual + 'T00:00:00').getTime()) / 86400000 > 60;
+      return `<button type="button" class="cot-mini" data-abrir="${escapeHtml(it.produto)}">
+        <span class="cot-mini-nome" title="${escapeHtml(it.produto)}">${escapeHtml(it.produto)}</span>
+        <span class="cot-mini-preco">${fmtBR(it.melhor.precoAtual)} <small>${it.unidade ? '/ ' + escapeHtml(it.unidade) : ''}</small></span>
+        <span class="cot-mini-quem ${corFornecedor(it.melhor.fornecedor)}"><i></i><span>${escapeHtml(it.melhor.fornecedor)} · ${fmtDate(it.melhor.dataAtual)}${antiga ? ' · ⚠ antiga' : ''}</span></span>
+        <div class="cot-plot" data-produto="${escapeHtml(it.produto)}"></div>
+      </button>`;
+    };
+    const secao = (titulo, lista) => {
+      if (!lista.length) return '';
+      const nomes = fornecedoresFiltro().filter(n => state.cotacoes.some(c => c.fornecedor === n && lista.some(i => i.produto === c.produto)));
+      return `<div class="cot-secao"><h4>${titulo}</h4>${legendaHtml(nomes)}</div><div class="cot-grade">${lista.map(cartao).join('')}</div>`;
+    };
+    caixa.innerHTML = '<div class="form-help">Cada cartão mostra o menor preço atual e a evolução por fornecedor. Clique para ver o gráfico grande.</div>'
+      + secao('Matérias-primas', itens.filter(i => !i.embalagem)) + secao('Embalagens', itens.filter(i => i.embalagem));
+    caixa.querySelectorAll('[data-abrir]').forEach(b => b.addEventListener('click', () => {
+      esconderDica();
+      onProdutoChange(b.dataset.abrir);
+      document.getElementById('cot-painel-produto').scrollIntoView({ block: 'center' });
+    }));
+    ligarPainel(caixa);
+    painelLargura = caixa.clientWidth;
+    desenharPlots(caixa);
   }
 
   // Linha do tempo de preço por fornecedor pra um produto — cada fornecedor uma cor/linha,
@@ -39044,7 +39209,7 @@ async function excluirCompra(id) {
     const series = Object.keys(porFornecedor).map(nome => ({
       nome,
       cor: COT_PALETTE[Math.max(0, todos.indexOf(nome)) % COT_PALETTE.length],
-      pontos: porFornecedor[nome].map(c => ({ data: c.data, v: Number(c.valor_unitario) }))
+      pontos: menorPorDia(porFornecedor[nome]).map(c => ({ data: c.data, v: Number(c.valor_unitario) }))
     }));
     return lineChartRender(series, fmtBR, opts);
   }
@@ -39322,7 +39487,7 @@ async function excluirCompra(id) {
       `;
     }
 
-    document.getElementById('cotPainelChart').innerHTML = barChartSvg(comDados);
+    graficoProduto(produto);
 
     const minVal = comDados.length ? Math.min(...comDados.map(c => c.precoAtual)) : null;
     const maxVal = comDados.length ? Math.max(...comDados.map(c => c.precoAtual)) : null;
@@ -39368,7 +39533,7 @@ async function excluirCompra(id) {
       <div class="stat-card"><div class="stat-label">Cotações registradas</div><div class="stat-value">${state.cotacoes.length}</div></div>
     `;
 
-    document.getElementById('cotPainelChart').innerHTML = barChartHorizontalHtml(comDados);
+    graficoTodos();
 
     document.getElementById('cotPainelThead').innerHTML =
       '<tr><th>Produto</th><th class="num">Fornecedores</th><th class="num">Menor preço</th><th class="num">Maior preço</th><th class="num">Média</th></tr>';
@@ -39390,7 +39555,7 @@ async function excluirCompra(id) {
     const fornecedoresComDados = [...new Set(rows.map(r => r.fornecedor))];
     const datas = [...new Set(rows.map(r => r.data))].sort().reverse();
     const porChave = {};
-    rows.forEach(r => { porChave[r.data + '|' + r.fornecedor] = r.valor_unitario; });
+    rows.forEach(r => { const k = r.data + '|' + r.fornecedor; if (porChave[k] === undefined || r.valor_unitario < porChave[k]) porChave[k] = r.valor_unitario; });
     const thead = `<thead><tr><th>Data</th>${fornecedoresComDados.map(f => `<th class="num">${escapeHtml(f)}</th>`).join('')}</tr></thead>`;
     const tbody = `<tbody>${datas.map(d => `
       <tr><td class="stack-title">${fmtDate(d)}</td>${fornecedoresComDados.map(f => {
@@ -39586,7 +39751,7 @@ async function excluirCompra(id) {
         state.cotacoes.filter(c => c.produto === p && (!fornFiltro || fornFiltro.has(c.fornecedor)))
           .forEach(c => { (porForn[c.fornecedor] = porForn[c.fornecedor] || []).push(c); });
         Object.keys(porForn).forEach(forn => {
-          const lista = porForn[forn].slice().sort((a, b) => a.data.localeCompare(b.data));
+          const lista = menorPorDia(porForn[forn]);
           const base = Number(lista[0].valor_unitario);
           if (!base) return;
           series.push({
