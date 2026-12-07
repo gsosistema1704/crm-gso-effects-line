@@ -12402,15 +12402,24 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
 .cot-legenda i { width: 14px; height: 3px; border-radius: 2px; background: var(--c); flex-shrink: 0; }
 .cot-secao { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin: 18px 0 10px; }
 .cot-secao h4 { margin: 0; font-size: 13px; font-weight: 800; color: var(--text); }
-.cot-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
-.cot-mini { min-width: 0; text-align: left; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--glass-border, var(--border)); border-radius: 14px; padding: 12px 14px 8px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
-.cot-mini:hover, .cot-mini:focus-visible { border-color: var(--text-2); }
-.cot-mini-nome { font-size: 13px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cot-mini-preco { font-size: 20px; font-weight: 800; line-height: 1.2; }
-.cot-mini-preco small { font-size: 12px; font-weight: 600; color: var(--text-2); }
-.cot-mini-quem { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); min-width: 0; }
-.cot-mini-quem i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
-.cot-mini-quem span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cot-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+.cot-grupo { min-width: 0; background: var(--card); border: 1px solid var(--glass-border, var(--border)); border-radius: 14px; padding: 14px 16px 10px; }
+.cot-grupo.inteiro { grid-column: 1 / -1; }
+.cot-grupo h4 { margin: 0 0 10px; font-size: 13px; font-weight: 800; color: var(--text); }
+.cot-colunas { display: flex; align-items: stretch; gap: 4px; }
+#cotPainelChart button.cot-coluna { flex: 1 1 0; min-width: 0; min-height: 0; max-width: 110px; margin: 0 auto; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0; text-transform: none; letter-spacing: normal; transform: none !important; font: inherit; color: var(--text); cursor: pointer; display: flex; flex-direction: column; align-items: center; }
+.cot-col-area { width: 100%; height: 170px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--border); }
+.cot-col-valor { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; margin-bottom: 3px; }
+.cot-col-barra { width: 70%; max-width: 38px; height: calc(var(--p) * 1.45px); min-height: 3px; background: var(--c); border-radius: 4px 4px 0 0; }
+#cotPainelChart button.cot-coluna:hover .cot-col-barra, #cotPainelChart button.cot-coluna:focus-visible .cot-col-barra { filter: brightness(1.15); }
+.cot-col-nome { width: 100%; margin-top: 5px; font-size: 10.5px; line-height: 1.25; text-align: center; color: var(--text-2); overflow-wrap: break-word; hyphens: manual; align-self: stretch; }
+/* tela estreita: as mesmas colunas deitam, para o nome caber sem rolagem lateral */
+.cot-colunas.deitado { flex-direction: column; gap: 7px; }
+#cotPainelChart .cot-colunas.deitado button.cot-coluna { flex: none; width: 100%; max-width: none; flex-direction: row; gap: 8px; }
+.cot-colunas.deitado .cot-col-nome { order: -1; width: 38%; flex-shrink: 0; margin: 0; text-align: left; align-self: center; }
+.cot-colunas.deitado .cot-col-area { flex: 1; min-width: 0; height: auto; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 6px; border: 0; }
+.cot-colunas.deitado .cot-col-valor { margin: 0; }
+.cot-colunas.deitado .cot-col-barra { width: calc(var(--p) * .62%); max-width: none; height: 12px; min-height: 0; border-radius: 0 4px 4px 0; }
 .cot-plot { position: relative; min-width: 0; width: 100%; }
 .cot-plot svg { display: block; width: 100%; overflow: visible; }
 .cot-plot text { font-size: 10.5px; fill: var(--text-2); }
@@ -39039,11 +39048,10 @@ async function excluirCompra(id) {
   const plots = new WeakMap();
 
   // Desenha na largura real do elemento, para o texto não esticar nem sobrar rolagem.
-  function desenharPlot(el, series, grande) {
+  function desenharPlot(el, series) {
     const w = Math.floor(el.clientWidth);
     if (!w) return;
-    const h = grande ? 300 : 96;
-    const padL = grande ? 62 : 4, padR = grande ? 74 : 6, padT = grande ? 14 : 6, padB = grande ? 26 : 16;
+    const h = 300, padL = 62, padR = 74, padT = 14, padB = 26;
     const todos = series.flatMap(s => s.pontos);
     const minMs = Math.min(...todos.map(p => p.ms)), maxMs = Math.max(...todos.map(p => p.ms));
     const minV = Math.min(...todos.map(p => p.v)), maxV = Math.max(...todos.map(p => p.v));
@@ -39054,38 +39062,29 @@ async function excluirCompra(id) {
     const f = n => n.toFixed(1);
 
     let fundo = '';
-    if (grande) {
-      for (let i = 0; i <= 3; i++) {
-        const v = yMin + (yMax - yMin) * i / 3;
-        fundo += `<line x1="${padL}" x2="${w - padR}" y1="${f(y(v))}" y2="${f(y(v))}" style="stroke:var(--border)" stroke-width="1"></line><text x="${padL - 8}" y="${f(y(v) + 3.5)}" text-anchor="end">${fmtBR(v)}</text>`;
-      }
-      const n = maxMs === minMs ? 1 : Math.max(2, Math.min(7, Math.floor(w / 110)));
-      for (let i = 0; i < n; i++) {
-        const ms = n === 1 ? minMs : minMs + (maxMs - minMs) * i / (n - 1);
-        fundo += `<text x="${f(x(ms))}" y="${h - 6}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${mesAno(ms)}</text>`;
-      }
-    } else {
-      fundo = `<line x1="${padL}" x2="${w - padR}" y1="${h - padB}" y2="${h - padB}" style="stroke:var(--border)"></line>`
-        + (maxMs === minMs ? `<text x="${f(w / 2)}" y="${h - 3}" text-anchor="middle">${mesAno(minMs)}</text>`
-          : `<text x="${padL}" y="${h - 3}">${mesAno(minMs)}</text><text x="${w - padR}" y="${h - 3}" text-anchor="end">${mesAno(maxMs)}</text>`);
+    for (let i = 0; i <= 3; i++) {
+      const v = yMin + (yMax - yMin) * i / 3;
+      fundo += `<line x1="${padL}" x2="${w - padR}" y1="${f(y(v))}" y2="${f(y(v))}" style="stroke:var(--border)" stroke-width="1"></line><text x="${padL - 8}" y="${f(y(v) + 3.5)}" text-anchor="end">${fmtBR(v)}</text>`;
+    }
+    const n = maxMs === minMs ? 1 : Math.max(2, Math.min(7, Math.floor(w / 110)));
+    for (let i = 0; i < n; i++) {
+      const ms = n === 1 ? minMs : minMs + (maxMs - minMs) * i / (n - 1);
+      fundo += `<text x="${f(x(ms))}" y="${h - 6}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${mesAno(ms)}</text>`;
     }
 
     const marcas = series.map(s => {
       const linha = s.pontos.length > 1 ? `<polyline points="${s.pontos.map(p => f(x(p.ms)) + ',' + f(y(p.v))).join(' ')}" fill="none" style="stroke:var(--c)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></polyline>` : '';
-      const ult = s.pontos[s.pontos.length - 1];
-      const pontos = (grande ? s.pontos : [ult]).map(p => `<circle cx="${f(x(p.ms))}" cy="${f(y(p.v))}" r="4" style="fill:var(--c);stroke:var(--card)" stroke-width="2"></circle>`).join('');
+      const pontos = s.pontos.map(p => `<circle cx="${f(x(p.ms))}" cy="${f(y(p.v))}" r="4" style="fill:var(--c);stroke:var(--card)" stroke-width="2"></circle>`).join('');
       return `<g class="${s.cor}">${linha}${pontos}</g>`;
     }).join('');
 
     // No gráfico grande, o preço atual de cada fornecedor fica escrito na ponta da linha.
     let pontas = '';
-    if (grande) {
-      let anterior = -99;
-      series.map(s => s.pontos[s.pontos.length - 1]).sort((a, b) => y(a.v) - y(b.v)).forEach(p => {
-        const py = Math.max(y(p.v), anterior + 14); anterior = py;
-        pontas += `<text class="forte" x="${f(x(p.ms) + 9)}" y="${f(py + 4)}">${fmtBR(p.v)}</text>`;
-      });
-    }
+    let anterior = -99;
+    series.map(s => s.pontos[s.pontos.length - 1]).sort((a, b) => y(a.v) - y(b.v)).forEach(p => {
+      const py = Math.max(y(p.v), anterior + 14); anterior = py;
+      pontas += `<text class="forte" x="${f(x(p.ms) + 9)}" y="${f(py + 4)}">${fmtBR(p.v)}</text>`;
+    });
 
     el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" height="${h}">${fundo}<line class="cot-mira" y1="${padT}" y2="${h - padB}" style="stroke:var(--text-2);display:none" stroke-dasharray="3 3"></line>${marcas}${pontas}</svg>`;
     plots.set(el, { series, x, datas: [...new Set(todos.map(p => p.ms))].sort((a, b) => a - b), w });
@@ -39137,7 +39136,11 @@ async function excluirCompra(id) {
     }).observe(caixa);
   }
   function desenharPlots(caixa) {
-    caixa.querySelectorAll('.cot-plot').forEach(el => desenharPlot(el, seriesDoProduto(el.dataset.produto), el.dataset.grande === '1'));
+    caixa.querySelectorAll('.cot-plot').forEach(el => desenharPlot(el, seriesDoProduto(el.dataset.produto)));
+    caixa.querySelectorAll('.cot-colunas').forEach(el => {
+      el.classList.remove('deitado');
+      el.classList.toggle('deitado', el.clientWidth / el.children.length < 54);
+    });
   }
 
   function graficoProduto(produto) {
@@ -39147,47 +39150,53 @@ async function excluirCompra(id) {
     const series = seriesDoProduto(produto);
     if (!series.length) { caixa.innerHTML = '<div class="table-empty">Sem cotações registradas para este produto ainda.</div>'; return; }
     caixa.innerHTML = `<div class="cot-secao" style="margin-top:0"><h4>Evolução do preço — ${escapeHtml(produto)}</h4>${legendaHtml(series.map(s => s.nome))}</div>
-      <div class="cot-plot" data-grande="1" data-produto="${escapeHtml(produto)}"></div>`;
+      <div class="cot-plot" data-produto="${escapeHtml(produto)}"></div>`;
     ligarPainel(caixa);
     painelLargura = caixa.clientWidth;
     desenharPlots(caixa);
   }
 
-  // Panorama: um cartão por produto, com quem está mais barato e a linha do preço no tempo.
+  // Panorama: gráfico de colunas com todos os produtos; só essências, garrafas/tampas e caixas ficam à parte.
+  const COT_GRUPOS = [
+    { id: 'geral', titulo: 'Matérias-primas', cor: 'cot-s0' },
+    { id: 'essencia', titulo: 'Essências', cor: 'cot-s6' },
+    { id: 'garrafa', titulo: 'Garrafas e tampas', cor: 'cot-s2' },
+    { id: 'caixa', titulo: 'Caixas', cor: 'cot-s1' }
+  ];
+  function grupoDoProduto(produto) {
+    const cad = state.produtos.find(p => p.nome === produto);
+    const cat = (cad && cad.categoria) || '';
+    if (/ess[eê]ncia/i.test(produto)) return 'essencia';
+    if (/caixa|^gso [gp] |divis[oó]ria/i.test(produto) || /cartonagem/i.test(cat)) return 'caixa';
+    if (/garrafa|tampa|bombona|frasco|gal[aã]o/i.test(produto) || /pl[aá]stico/i.test(cat)) return 'garrafa';
+    return 'geral';
+  }
+
+  const COT_QUEBRAS = [['Sulfosuccinato', 'Sulfo\u00ADsuccinato'], ['Propilenoglicol', 'Propileno\u00ADglicol'], ['Isopropilico', 'Isopro\u00ADpílico'], ['Neutralizante', 'Neutra\u00ADlizante'], ['Bi-destilada', 'Bi-desti\u00ADlada'], ['Divisórias', 'Divi\u00ADsórias']];
+  function nomeColuna(nome) { return COT_QUEBRAS.reduce((t, [a, b]) => t.replace(a, b), nome); }
+
   function graficoTodos() {
     const caixa = document.getElementById('cotPainelChart');
     caixa.className = 'cot-sem-card';
     esconderDica();
-    const itens = produtosFiltro().map(produto => {
-      const comDados = comparativoPorProduto(produto).filter(c => c.temDados);
-      if (!comDados.length) return null;
-      const melhor = comDados.reduce((a, b) => b.precoAtual < a.precoAtual ? b : a);
-      const lista = state.cotacoes.filter(c => c.produto === produto);
-      const doDia = menorPorDia(lista.filter(c => c.fornecedor === melhor.fornecedor && c.data === melhor.dataAtual))[0];
-      const cad = state.produtos.find(p => p.nome.trim() === produto.trim());
-      return { produto, melhor, qtd: lista.length, unidade: (doDia && doDia.unidade_cotada) || '', embalagem: (!!cad && cad.unidade === 'unid.') || lista.some(c => c.unidade_cotada === 'unid.') };
-    }).filter(Boolean).sort((a, b) => b.qtd - a.qtd || a.produto.localeCompare(b.produto));
+    const itens = resumoTodosProdutos().filter(r => r.temDados).map(r => ({ ...r, grupo: grupoDoProduto(r.produto) }));
     if (!itens.length) { caixa.innerHTML = '<div class="card"><div class="table-empty">Sem cotações registradas ainda.</div></div>'; return; }
 
-    const hoje = Date.now();
-    const cartao = it => {
-      const antiga = (hoje - new Date(it.melhor.dataAtual + 'T00:00:00').getTime()) / 86400000 > 60;
-      return `<button type="button" class="cot-mini" data-abrir="${escapeHtml(it.produto)}">
-        <span class="cot-mini-nome" title="${escapeHtml(it.produto)}">${escapeHtml(it.produto)}</span>
-        <span class="cot-mini-preco">${fmtBR(it.melhor.precoAtual)} <small>${it.unidade ? '/ ' + escapeHtml(it.unidade) : ''}</small></span>
-        <span class="cot-mini-quem ${corFornecedor(it.melhor.fornecedor)}"><i></i><span>${escapeHtml(it.melhor.fornecedor)} · ${fmtDate(it.melhor.dataAtual)}${antiga ? ' · ⚠ antiga' : ''}</span></span>
-        <div class="cot-plot" data-produto="${escapeHtml(it.produto)}"></div>
-      </button>`;
-    };
-    const secao = (titulo, lista) => {
+    const grupos = COT_GRUPOS.map(g => {
+      const lista = itens.filter(i => i.grupo === g.id).sort((a, b) => b.media - a.media);
       if (!lista.length) return '';
-      const nomes = fornecedoresFiltro().filter(n => state.cotacoes.some(c => c.fornecedor === n && lista.some(i => i.produto === c.produto)));
-      return `<div class="cot-secao"><h4>${titulo}</h4>${legendaHtml(nomes)}</div><div class="cot-grade">${lista.map(cartao).join('')}</div>`;
-    };
-    caixa.innerHTML = '<div class="form-help">Cada cartão mostra o menor preço atual e a evolução por fornecedor. Clique para ver o gráfico grande.</div>'
-      + secao('Matérias-primas', itens.filter(i => !i.embalagem)) + secao('Embalagens', itens.filter(i => i.embalagem));
+      const maxV = Math.max(...lista.map(i => i.media));
+      return `<div class="cot-grupo ${g.id === 'geral' ? 'inteiro' : ''}"><h4>${g.titulo}</h4>
+        <div class="cot-colunas ${g.cor}">${lista.map(i => `
+          <button type="button" class="cot-coluna" data-abrir="${escapeHtml(i.produto)}" title="${escapeHtml(i.produto)}&#10;Média: ${fmtBR(i.media)}&#10;Menor: ${fmtBR(i.menor)} (${escapeHtml(i.maisBarato)})&#10;Maior: ${fmtBR(i.maior)}">
+            <span class="cot-col-area"><span class="cot-col-valor">${fmtBR(i.media)}</span><span class="cot-col-barra" style="--p:${(i.media / maxV * 100).toFixed(1)}"></span></span>
+            <span class="cot-col-nome">${escapeHtml(nomeColuna(i.produto))}</span>
+          </button>`).join('')}</div></div>`;
+    }).join('');
+
+    caixa.innerHTML = `<div class="cot-grupos">${grupos}</div>
+      <div class="form-help" style="margin:8px 2px 0">Preço médio atual por kg, litro ou unidade. Passe o mouse para ver o menor preço; clique para ver a evolução no tempo.</div>`;
     caixa.querySelectorAll('[data-abrir]').forEach(b => b.addEventListener('click', () => {
-      esconderDica();
       onProdutoChange(b.dataset.abrir);
       document.getElementById('cot-painel-produto').scrollIntoView({ block: 'center' });
     }));
@@ -39511,14 +39520,14 @@ async function excluirCompra(id) {
   // Panorama com todos os produtos juntos — cada linha/barra é um produto (não um
   // fornecedor), pra dar uma visão geral em vez de comparar fornecedor a fornecedor.
   function resumoTodosProdutos() {
-    return produtoNomes().map(produto => {
+    return produtosFiltro().map(produto => {
       const comDados = comparativoPorProduto(produto).filter(c => c.temDados);
       if (!comDados.length) return { produto, temDados: false };
       const precos = comDados.map(c => c.precoAtual);
       const menor = Math.min(...precos);
       const maior = Math.max(...precos);
       const media = precos.reduce((s, v) => s + v, 0) / precos.length;
-      return { produto, temDados: true, fornecedores: comDados.length, menor, maior, media };
+      return { produto, temDados: true, fornecedores: comDados.length, menor, maior, media, maisBarato: comDados.find(c => c.precoAtual === menor).fornecedor };
     });
   }
 
