@@ -11923,6 +11923,7 @@ body.theme-dark .fx-rapido-ok { color: #86D9A6; }
 #modal-compra .cmp-chips button.ativo { background: #2a6fc9 !important; border-color: #2a6fc9 !important; color: #fff !important; }
 #modal-compra .form-actions { flex-wrap: wrap; }
 body:has(#modal-compra.show) #gso-fab-row { display: none !important; }
+@media (max-width: 640px) { body:has(.modal-bg.show) #gso-fab-row { display: none !important; } }
 #modal-compra .cmp-ver { margin-right: auto; }
 .cmp-erro { color: #B0322F; font-size: 13px; min-height: 0; margin-top: 8px; }
 @media (max-width: 640px) { .cmp-cab { grid-template-columns: minmax(0, 1fr); } .cmp-itens-cab { display: none; } .cmp-lin { grid-template-columns: minmax(0, 1fr) 90px 34px; } .cmp-lin-item { grid-column: 1 / -1; } .cmp-card summary { flex-wrap: wrap; } }
@@ -25193,6 +25194,7 @@ function renderVerMaisVenda(id) {
     ${r.obs ? `<div class="vm-section"><div class="vm-section-title">Observações</div><div class="v">${escapeHtml(r.obs)}</div></div>` : ''}
     <div class="form-actions" style="margin-top:14px;">
       <button class="btn btn-small" onclick="printSaleLabelById('${r.id}')">Recibo</button>
+      <button class="btn btn-small" onclick="window.gsoCalc.cotacaoDeVenda(findVendaAny('${r.id}'))" title="Gera o modelo de cotação com transportadora com os dados do cliente, caixas, peso e valor da nota">Cotação transportadora</button>
     </div>
   `;
 }
@@ -34057,14 +34059,18 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   function cotacaoTransportadoraTexto() {
     var f = fields();
     var r = computeOrder(UI.itens, { params: params(), desconto: f.desc, descontoTipo: UI.descTipo, freteTipo: f.frete, freteValor: f.freteV, fretePagador: f.fretePagador, pagamento: f.pag, tipoCliente: f.tipo, aplicarTaxaFin: f.taxaFin, fiscalPct: f.fiscalPct });
+    return cotacaoTextos(f.cliente, r, 'informe o cliente na simulação');
+  }
+  // r precisa de: un5, un1, pesoKg, valor, fretePagoGSO
+  function cotacaoTextos(cliente, r, semCliente) {
     var avisos = [];
-    var cad = f.cliente ? cadastroDoCliente(f.cliente) : null;
+    var cad = cliente ? cadastroDoCliente(cliente) : null;
     var doc = cad ? cad.doc : '';
     var rotuloDoc = (cad && !cad.cnpj && cad.cpf) ? 'CPF' : 'CNPJ';
     var cidade = cad ? cad.cidade : '';
     var uf = cad ? cad.uf : '';
-    if (!f.cliente) avisos.push('informe o cliente na simulação');
-    else if (!cad) avisos.push('cliente "' + f.cliente + '" não encontrado no cadastro de clientes nem de lojistas');
+    if (!cliente) avisos.push(semCliente);
+    else if (!cad) avisos.push('cliente "' + cliente + '" não encontrado no cadastro de clientes nem de lojistas');
     else {
       if (!doc) avisos.push('cadastro sem CPF/CNPJ');
       if (!cidade) avisos.push('cadastro sem cidade');
@@ -34110,7 +34116,31 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   }
   function abrirCotacaoTransportadora() {
     if (!UI.itens.length) { alert('Adicione ao menos um item.'); return; }
-    var c = cotacaoTransportadoraTexto();
+    mostrarCotacao(cotacaoTransportadoraTexto());
+  }
+  // Mesma cotação da Calculadora, montada a partir de uma venda já lançada (cliente final ou lojista).
+  function cotacaoDeVenda(venda) {
+    if (!venda) return;
+    var itens = (venda.items && venda.items.length) ? venda.items
+      : (venda.catalogProduto && venda.catalogTamanho) ? [{ catalogProduto: venda.catalogProduto, catalogTamanho: venda.catalogTamanho, qtdUnidades: venda.qtd || 1 }]
+      : parseProdutoLivreEmItens(venda.produto, venda.tamanho, venda.aroma, venda.qtd);
+    var un5 = 0, un1 = 0, pesoKg = 0, fora = [];
+    itens.forEach(function (it) {
+      var nome = it.catalogProduto || it.produto || it.descricao || '';
+      var tam = correctedCatalogSize(nome, it.catalogTamanho || it.tamanho || '');
+      var un = Number(it.qtdUnidades != null ? it.qtdUnidades : it.qtd) || 0;
+      var L = litrosDe(tam);
+      if (L >= 5) { un5 += un; pesoKg += un * (22 / fatorCaixa(tam)); }
+      else if (L >= 1) { un1 += un; pesoKg += un * (7 / fatorCaixa(tam)); }
+      else fora.push([nome, tam].filter(Boolean).join(' '));
+    });
+    var c = cotacaoTextos(venda.cliente, { un5: un5, un1: un1, pesoKg: Math.round(pesoKg * 100) / 100, valor: Math.max(0, (Number(venda.valor) || 0) - (Number(venda.frete) || 0)), fretePagoGSO: false }, 'venda sem cliente');
+    if (fora.length) c.avisos.push('sem caixa e peso calculados para: ' + fora.join(', '));
+    if (!document.getElementById('gc-mo-box')) mount();
+    if (!document.getElementById('gc-mo-box')) { alert('Abra a Calculadora uma vez e tente de novo.'); return; }
+    mostrarCotacao(c);
+  }
+  function mostrarCotacao(c) {
     moOpen('<b id="gc-mo-t">Cotação com transportadora</b>' +
       '<div class="gc-hint" id="gc-mo-hint">' + (c.avisos.length ? 'Atenção: ' + esc(c.avisos.join(' · ')) + '. Edite antes de copiar.' : 'Dois modelos prontos — edite antes de copiar, se quiser.') + '</div>' +
       '<div class="gc-hint" style="margin-top:8px"><b>Modelo 1</b></div>' +
@@ -36577,7 +36607,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       };
     }
   }
-  window.gsoCalc = { _custoInfo: custoInfo, _custoLitroDe: custoLitroDe, _receitaDe: receitaDe, _computeOrder: computeOrder, _num: num, _margemDe: margemDe, _statusDe: statusDe, _margemStatusDe: margemStatusDe, _faixaDe: faixaDe, _store: function () { return store; }, _save: save, _pecasDoAnuncio: pecasDoAnuncio, _baixarPecas: baixarPecas, _merge3: merge3, _pull: pullRemote, _params: params, _materiais: materiais, _materiaisLabels: function () { return Object.assign({}, store.materiaisLabels); }, _precoEntrada: precoEntradaPara, mostrarNoLab: mostrarNoLab, refresh: function () { renderPedido(); renderBatelada(); renderFormulacao(); renderEstrategia(); renderML(); } };
+  window.gsoCalc = { cotacaoDeVenda: cotacaoDeVenda, _custoInfo: custoInfo, _custoLitroDe: custoLitroDe, _receitaDe: receitaDe, _computeOrder: computeOrder, _num: num, _margemDe: margemDe, _statusDe: statusDe, _margemStatusDe: margemStatusDe, _faixaDe: faixaDe, _store: function () { return store; }, _save: save, _pecasDoAnuncio: pecasDoAnuncio, _baixarPecas: baixarPecas, _merge3: merge3, _pull: pullRemote, _params: params, _materiais: materiais, _materiaisLabels: function () { return Object.assign({}, store.materiaisLabels); }, _precoEntrada: precoEntradaPara, mostrarNoLab: mostrarNoLab, refresh: function () { renderPedido(); renderBatelada(); renderFormulacao(); renderEstrategia(); renderML(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else setTimeout(init, 0);
 })();
