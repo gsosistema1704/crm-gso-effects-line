@@ -14876,9 +14876,11 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
         </div>
         <div class="h-actions">
           <button class="btn" onclick="gsoEnviarAlertaRecado(null, true)" title="Toca o alarme em todos os computadores pedindo para ler os recados">🔔 Alerta: ler os recados</button>
+          <button class="btn" onclick="abrirLembreteModal()" title="Anotação só sua, que ninguém mais vê">🔒 Novo lembrete</button>
           <button class="btn btn-primary" onclick="openRecadoModal()">+ Novo recado</button>
         </div>
       </div>
+      <div id="lembretes-recados" style="margin-bottom:16px"></div>
       <div class="recados-grid" id="recados-grid"></div>
     </div>
   </main>
@@ -15736,6 +15738,30 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
     <div class="form-help" style="margin-top:8px">Cada pagamento entra na Evolução mensal no mês em que foi registrado — não no mês da despesa. Ela some da lista de pendências só quando o saldo devedor chegar a zero.</div>
     <div class="form-actions">
       <button class="btn" onclick="document.getElementById('modal-despesa-anotado').classList.remove('show')">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL LEMBRETE (privado) ============ -->
+<div class="modal-bg" id="modal-lembrete">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-title">Novo lembrete <small style="font-weight:400;color:var(--text-2,#8A8A8A)">🔒 só você vê</small></div>
+    <div class="form-row"><div>
+      <label class="form-label">Lembrete</label>
+      <textarea class="form-input" id="lemb-texto" rows="3" maxlength="300" placeholder="Ex.: cobrar o cliente, conferir a entrega…"></textarea>
+    </div></div>
+    <div class="form-row"><div>
+      <label class="form-label">Lembrar no dia (opcional)</label>
+      <input type="date" class="form-input" id="lemb-data">
+    </div></div>
+    <div class="form-row"><div>
+      <label class="form-label">Ligar a uma venda (opcional)</label>
+      <input type="text" class="form-input" id="lemb-venda" list="lemb-vendas-list" placeholder="Digite o número ou o nome do cliente…" autocomplete="off">
+      <datalist id="lemb-vendas-list"></datalist>
+    </div></div>
+    <div class="form-actions">
+      <button class="btn" onclick="document.getElementById('modal-lembrete').classList.remove('show')">Cancelar</button>
+      <button class="btn btn-green" onclick="salvarLembreteModal()">Salvar</button>
     </div>
   </div>
 </div>
@@ -21999,6 +22025,7 @@ function recadoRespostaHtml(resp, meuId) {
 }
 
 async function renderRecados() {
+  try { lembretesNaTela(); } catch (e) {}
   await loadRecados();
   await loadRecadosRespostas();
   await loadRecadosUsuarios();
@@ -24761,18 +24788,36 @@ function abrirVendaOrigem(id, origem) {
 /* ---------- Lembretes pessoais ligados a uma venda ----------
    Cada pessoa vê só os próprios lembretes. Ficam na linha "lembretes_v1" da tabela gso_calc_store (vale em qualquer
    computador). O vínculo é pelo id da venda, então continua certo mesmo se o número da venda mudar. */
-const LEMBRETES_STORE_ID = 'lembretes_v1';
+const LEMBRETES_STORE_LEGADO = 'lembretes_v1';
+let lembretesMigrado = false;
 let lembretesCarregadoEm = 0;
 function lembreteAutor() { return String(state.session?.email || state.user?.email || currentUserName() || '').toLowerCase(); }
+// Cada pessoa tem a própria linha no servidor ("lembretes_u_<email>"): os lembretes de uma nunca são nem carregados na tela da outra.
+function lembretesStoreId() { return 'lembretes_u_' + lembreteAutor().replace(/[^a-z0-9]+/g, '_'); }
 function lembreteHojeISO() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 async function lembretesLerRemoto() {
   const client = getSupabaseClient();
-  const { data, error } = await client.from('gso_calc_store').select('data').eq('id', LEMBRETES_STORE_ID).maybeSingle();
+  const { data, error } = await client.from('gso_calc_store').select('data').eq('id', lembretesStoreId()).maybeSingle();
   if (error) throw error;
   return (data && data.data && Array.isArray(data.data.lembretes)) ? data.data.lembretes : [];
 }
+// Passa para a linha pessoal o que esta pessoa já tinha criado na primeira versão (linha compartilhada).
+async function lembretesMigrarLegado() {
+  if (lembretesMigrado) return; lembretesMigrado = true;
+  try {
+    const client = getSupabaseClient();
+    const r = await client.from('gso_calc_store').select('data').eq('id', LEMBRETES_STORE_LEGADO).maybeSingle();
+    const todos = r.data && r.data.data && r.data.data.lembretes;
+    if (!Array.isArray(todos)) return;
+    const eu = lembreteAutor(), meus = todos.filter(l => l.autor === eu);
+    if (!meus.length) return;
+    await lembretesGravar(lista => { meus.forEach(m => { if (!lista.some(x => x.id === m.id)) lista.push(m); }); });
+    await client.from('gso_calc_store').upsert({ id: LEMBRETES_STORE_LEGADO, data: { versao: 1, lembretes: todos.filter(l => l.autor !== eu) }, updated_at: new Date().toISOString() });
+  } catch (e) { lembretesMigrado = false; console.warn('Lembretes: migração adiada', e.message || e); }
+}
 async function loadLembretes(forcar) {
   if (!forcar && lembretesCarregadoEm && Date.now() - lembretesCarregadoEm < 60000) return;
+  await lembretesMigrarLegado();
   try { state.lembretes = await lembretesLerRemoto(); lembretesCarregadoEm = Date.now(); }
   catch (e) { console.warn('Lembretes: não consegui ler', e.message || e); state.lembretes = state.lembretes || []; }
 }
@@ -24781,7 +24826,7 @@ async function lembretesGravar(mutador) {
   const client = getSupabaseClient();
   const lista = await lembretesLerRemoto();
   mutador(lista);
-  const { error } = await client.from('gso_calc_store').upsert({ id: LEMBRETES_STORE_ID, data: { versao: 1, lembretes: lista }, updated_at: new Date().toISOString() });
+  const { error } = await client.from('gso_calc_store').upsert({ id: lembretesStoreId(), data: { versao: 1, lembretes: lista }, updated_at: new Date().toISOString() });
   if (error) throw error;
   state.lembretes = lista; lembretesCarregadoEm = Date.now();
 }
@@ -24802,7 +24847,7 @@ function lembreteItemHtml(l, comVenda) {
   const st = lembreteStatus(l);
   const pill = st === 'atrasado' ? '<span class="pill pill-red">atrasado</span>' : (st === 'hoje' ? '<span class="pill pill-amber">hoje</span>' : '');
   const quando = l.data ? `<small class="lmb-quando">${lembreteDataBR(l.data)}</small>` : '';
-  const venda = comVenda
+  const venda = (comVenda && l.vendaId)
     ? (v ? `<a href="#" class="lmb-venda" onclick="event.preventDefault();verMaisVenda('${v.id}')">venda nº ${escapeHtml(String(v.numeroVenda || '—'))} · ${escapeHtml(v.cliente || '')}</a>`
          : `<small class="lmb-venda">${escapeHtml(l.cliente || 'venda não encontrada')}</small>`)
     : '';
@@ -24824,44 +24869,98 @@ function vmLembretesRender(vendaId) {
       <button type="button" class="btn btn-small btn-primary" onclick="lembreteAdicionar('${vendaId}')">Adicionar</button>
     </div>`;
 }
+function lembretesAtualizarTelas(vendaId) {
+  if (vendaId) vmLembretesRender(vendaId);
+  renderLembretesCard(); renderLembretesRecados();
+}
+async function lembreteCriar(v, txt, data) {
+  const novo = { id: 'lb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), autor: lembreteAutor(), vendaId: v ? v.id : null,
+    origem: v ? (state.vendasLojista.includes(v) ? 'vendasLojista' : 'vendas') : null, vendaNum: v ? (v.numeroVenda || null) : null, cliente: v ? (v.cliente || '') : '',
+    texto: txt, data: data || null, feito: false, criadoEm: new Date().toISOString() };
+  try { await lembretesGravar(l => l.push(novo)); return true; }
+  catch (e) { alert('Não consegui salvar o lembrete: ' + (e.message || e)); return false; }
+}
 async function lembreteAdicionar(vendaId) {
   const v = findVendaAny(vendaId); if (!v) return;
   const txt = (document.getElementById('vm-lemb-txt')?.value || '').trim();
   if (!txt) { document.getElementById('vm-lemb-txt')?.focus(); return; }
-  const data = document.getElementById('vm-lemb-data')?.value || '';
-  const novo = { id: 'lb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), autor: lembreteAutor(), vendaId: v.id,
-    origem: state.vendasLojista.includes(v) ? 'vendasLojista' : 'vendas', vendaNum: v.numeroVenda || null, cliente: v.cliente || '',
-    texto: txt, data: data || null, feito: false, criadoEm: new Date().toISOString() };
-  try { await lembretesGravar(l => l.push(novo)); }
-  catch (e) { alert('Não consegui salvar o lembrete: ' + (e.message || e)); return; }
-  vmLembretesRender(vendaId); renderLembretesCard();
+  if (!(await lembreteCriar(v, txt, document.getElementById('vm-lemb-data')?.value || ''))) return;
+  lembretesAtualizarTelas(vendaId);
   document.getElementById('vm-lemb-txt')?.focus();
+}
+// ---- tela Recados: seção privada "Meus lembretes" + janela para criar ----
+let lembreteVendasMapa = {};
+function renderLembretesRecados() {
+  const box = document.getElementById('lembretes-recados'); if (!box) return;
+  const todos = lembretesMeus();
+  const pend = todos.filter(l => !l.feito).sort((a, b) => String(a.data || '9999-99-99').localeCompare(String(b.data || '9999-99-99')) || String(a.criadoEm).localeCompare(String(b.criadoEm)));
+  const feitos = todos.filter(l => l.feito).sort((a, b) => String(b.feitoEm || '').localeCompare(String(a.feitoEm || ''))).slice(0, 30);
+  const atras = pend.filter(l => lembreteStatus(l) === 'atrasado').length, hoje = pend.filter(l => lembreteStatus(l) === 'hoje').length;
+  box.innerHTML = `<div class="card lmb-secao">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div><div class="card-title">🔒 Meus lembretes</div><div class="card-sub">Só você vê. Diferente dos recados, que todo mundo lê, estes são seus. Dá para ligar cada um a uma venda.</div></div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${atras ? `<span class="pill pill-red">${atras} atrasado${atras === 1 ? '' : 's'}</span>` : ''}
+        ${hoje ? `<span class="pill pill-amber">${hoje} hoje</span>` : ''}
+        <button class="btn btn-small btn-primary" onclick="abrirLembreteModal()">+ Novo lembrete</button>
+      </div>
+    </div>
+    <div style="margin-top:10px">${pend.map(l => lembreteItemHtml(l, true)).join('') || '<div class="form-help">Nenhum lembrete pendente.</div>'}</div>
+    ${feitos.length ? `<details style="margin-top:8px"><summary class="form-help" style="cursor:pointer">${feitos.length} concluído${feitos.length === 1 ? '' : 's'}</summary>${feitos.map(l => lembreteItemHtml(l, true)).join('')}</details>` : ''}
+  </div>`;
+}
+function lembretesNaTela() { renderLembretesRecados(); loadLembretes().then(renderLembretesRecados); }
+function abrirLembreteModal(vendaId) {
+  const lista = [...(state.vendas || []), ...(state.vendasLojista || [])].sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')) || (parseInt(b.numeroVenda, 10) || 0) - (parseInt(a.numeroVenda, 10) || 0)).slice(0, 500);
+  lembreteVendasMapa = {};
+  const rot = v => (state.vendasLojista.includes(v) ? 'Lojista ' : '') + 'nº ' + (v.numeroVenda || '—') + ' · ' + (v.cliente || '') + ' · ' + fmtDate(v.data);
+  const dl = document.getElementById('lemb-vendas-list');
+  if (dl) dl.innerHTML = lista.map(v => { const r = rot(v); lembreteVendasMapa[r] = v.id; return `<option value="${escapeHtml(r)}"></option>`; }).join('');
+  document.getElementById('lemb-texto').value = ''; document.getElementById('lemb-data').value = '';
+  const v0 = vendaId ? findVendaAny(vendaId) : null;
+  document.getElementById('lemb-venda').value = v0 ? rot(v0) : ''; if (v0) lembreteVendasMapa[rot(v0)] = v0.id;
+  document.getElementById('modal-lembrete').classList.add('show');
+  setTimeout(() => document.getElementById('lemb-texto')?.focus(), 50);
+}
+async function salvarLembreteModal() {
+  const txt = (document.getElementById('lemb-texto').value || '').trim();
+  if (!txt) { document.getElementById('lemb-texto').focus(); return; }
+  const rotulo = (document.getElementById('lemb-venda').value || '').trim();
+  let v = null;
+  if (rotulo) {
+    const id = lembreteVendasMapa[rotulo];
+    v = id ? findVendaAny(id) : null;
+    if (!v) { alert('Escolha uma venda da lista (digite o número ou o nome do cliente) ou deixe o campo em branco.'); return; }
+  }
+  if (!(await lembreteCriar(v, txt, document.getElementById('lemb-data').value || ''))) return;
+  document.getElementById('modal-lembrete').classList.remove('show');
+  lembretesAtualizarTelas(v ? v.id : null);
 }
 async function lembreteAlternar(id) {
   const atual = (state.lembretes || []).find(l => l.id === id); if (!atual) return;
   try { await lembretesGravar(lista => { const l = lista.find(x => x.id === id); if (l) { l.feito = !l.feito; l.feitoEm = l.feito ? new Date().toISOString() : null; } }); }
   catch (e) { alert('Não consegui atualizar o lembrete: ' + (e.message || e)); return; }
-  vmLembretesRender(atual.vendaId); renderLembretesCard();
+  lembretesAtualizarTelas(atual.vendaId);
 }
 async function lembreteExcluir(id) {
   const atual = (state.lembretes || []).find(l => l.id === id); if (!atual) return;
   if (!confirm('Apagar este lembrete?\n\n' + atual.texto)) return;
   try { await lembretesGravar(lista => { const i = lista.findIndex(x => x.id === id); if (i >= 0) lista.splice(i, 1); }); }
   catch (e) { alert('Não consegui apagar o lembrete: ' + (e.message || e)); return; }
-  vmLembretesRender(atual.vendaId); renderLembretesCard();
+  lembretesAtualizarTelas(atual.vendaId);
 }
 function renderLembretesCard() {
   const box = document.getElementById('dash-lembretes'); if (!box) return;
-  const pend = lembretesMeus().filter(l => !l.feito).sort((a, b) => String(a.data || '9999-99-99').localeCompare(String(b.data || '9999-99-99')) || String(a.criadoEm).localeCompare(String(b.criadoEm)));
+  const pend = lembretesMeus().filter(l => !l.feito && lembreteStatus(l)).sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')));
   if (!pend.length) { box.innerHTML = ''; return; }
   const atras = pend.filter(l => lembreteStatus(l) === 'atrasado').length, hoje = pend.filter(l => lembreteStatus(l) === 'hoje').length;
   box.innerHTML = `<div class="card" style="margin-bottom:16px;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-      <div><div class="card-title">Meus lembretes</div><div class="card-sub">Anotações suas ligadas às vendas — só você vê. Para criar, abra a venda em "Ver mais".</div></div>
+      <div><div class="card-title">🔒 Lembretes para hoje</div><div class="card-sub">Só você vê. A lista completa está em Recados.</div></div>
       <div style="display:flex;align-items:center;gap:8px;">
         ${atras ? `<span class="pill pill-red">${atras} atrasado${atras === 1 ? '' : 's'}</span>` : ''}
         ${hoje ? `<span class="pill pill-amber">${hoje} hoje</span>` : ''}
-        <span class="pill">${pend.length} pendente${pend.length === 1 ? '' : 's'}</span>
+        <button class="btn btn-small" onclick="navTo('recados')">Abrir Recados</button>
       </div>
     </div>
     <div style="margin-top:10px">${pend.map(l => lembreteItemHtml(l, true)).join('')}</div>
