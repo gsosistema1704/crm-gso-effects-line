@@ -32689,6 +32689,11 @@ body.theme-dark #gso-calc{ --gcbg:#1f1f1f; --gcsf:#272727; --gcink:#F4F4F4; --gc
 @media(max-width:1080px){ #gso-calc .gc-pedido{ grid-template-columns:minmax(0,1fr); } }
 #gso-calc .gc-grid2{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px 14px; }
 #gso-calc .gc-grid2 .full{ grid-column:1/-1; }
+#gso-calc .gc-grid3{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 14px; }
+#gso-calc .gc-grid3 .full{ grid-column:1/-1; }
+@media(max-width:560px){ #gso-calc .gc-grid3{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+#gso-calc .gc-subh{ font-size:12px; font-weight:700; margin:16px 0 8px; padding-top:14px; border-top:1px solid var(--gcln); }
+#gso-calc .gc-subh span{ font-weight:500; font-size:12px; color:var(--gcfnt); margin-left:8px; }
 #gso-calc label.gcf{ display:block; font-weight:600; font-size:11px; color:var(--gcmut); min-width:0; }
 #gso-calc label.gcf input,#gso-calc label.gcf select,#gso-calc label.gcf textarea{
   display:block; width:100%; margin-top:4px; border:1px solid var(--gcln2); border-radius:9px;
@@ -33749,13 +33754,21 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
     el.innerHTML =
       '<div class="gc-pedido">' +
       '<div>' +
-      '<div class="gc-blk"><h2>Montar pedido / Montar orçamento</h2><div class="gc-grid2">' +
-      '<label class="gcf">Produto<select id="gc-f-prod">' + nomes.map(function (n) { return '<option' + (n === f.produto ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
+      '<div class="gc-blk"><h2>Cliente <span>montar pedido / montar orçamento</span></h2><div class="gc-grid2">' +
+      '<label class="gcf full">Cliente <span style="color:var(--gcfnt)">(opcional na simulação)</span><input id="gc-f-cli" type="text" value="' + esc(f.cliente) + '" placeholder="Nome do cliente" list="gc-cli-list" autocomplete="off"><datalist id="gc-cli-list">' + clienteSugestoesOptions() + '</datalist></label>' +
+      '<div class="gc-cli-card hidden full" id="gc-cli-card"></div>' +
+      '<label class="gcf">Tipo de cliente<select id="gc-f-tipo">' + ['Consumidor final', 'Revendedor (Lojista)', 'Revendedor (10%)'].map(function (t) { return '<option' + (t === f.tipo ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label>' +
+      '</div></div>' +
+      '<div class="gc-blk"><h2>Produtos</h2><div class="gc-grid3">' +
+      '<label class="gcf full">Produto<select id="gc-f-prod">' + nomes.map(function (n) { return '<option' + (n === f.produto ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
       '<label class="gcf">Embalagem<select id="gc-f-emb">' + embs.map(function (o, i) { return '<option value="' + i + '"' + (i === f.embIdx ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="gcf">Aroma' + aromaSel + '</label>' +
       '<label class="gcf">Quantidade<input id="gc-f-qtd" type="text" inputmode="numeric" value="' + esc(f.qtd) + '"></label>' +
-      '<label class="gcf">Tipo de cliente<select id="gc-f-tipo">' + ['Consumidor final', 'Revendedor (Lojista)', 'Revendedor (10%)'].map(function (t) { return '<option' + (t === f.tipo ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label>' +
+      '</div><div class="gc-row"><button class="gc-btn dark" id="gc-add">Adicionar ao pedido</button></div>' +
+      '<div class="gc-subh">Itens do pedido <span>' + UI.itens.length + '</span></div>' + itensHTML() + '</div>' +
+      '<div class="gc-blk"><h2>Pagamento, frete e desconto</h2><div class="gc-grid2">' +
       '<label class="gcf">Pagamento<select id="gc-f-pag">' + ['Pix', 'Crédito', 'Débito', 'Boleto', 'Dinheiro', 'A combinar'].map(function (t) { return '<option' + (t === f.pag ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label>' +
+      '<label class="gcf">Vendedor<select id="gc-f-vend">' + vendedores().map(function (v) { return '<option' + (v === f.vend ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></label>' +
       '<label class="gcf">Taxa financeira<span style="display:flex;align-items:center;gap:5px;font-weight:500;font-size:13px;color:var(--gcink);margin-top:8px;cursor:pointer"><input type="checkbox" id="gc-f-taxafin"' + (f.taxaFin ? ' checked' : '') + '> Aplicar (' + inVal(params().taxa) + '%)</span></label>' +
       '<label class="gcf">Fiscal (%) <span style="font-weight:500;color:var(--gcfnt)">— deste pedido</span><input id="gc-f-fiscal" type="text" inputmode="decimal" placeholder="padrão: ' + inVal(params().fiscal) + '" value="' + esc(f.fiscalPct || '') + '"></label>' +
       '<label class="gcf">Frete<select id="gc-f-frete">' + ['A combinar', 'Por conta do cliente', 'Subsidiado', 'Grátis', 'Transportadora'].map(function (t) { return '<option' + (t === f.frete ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label>' +
@@ -33764,12 +33777,8 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       '<label class="gcf" id="gc-f-fretepag-w" style="' + (f.frete === 'Transportadora' ? '' : 'display:none') + '">Quem paga o frete?<select id="gc-f-fretepag"><option value="Cliente"' + (f.fretePagador !== 'GSO' ? ' selected' : '') + '>Cliente (soma no total do pedido)</option><option value="GSO"' + (f.fretePagador === 'GSO' ? ' selected' : '') + '>GSO / nós (não soma no total)</option></select></label>' +
       '<label class="gcf" id="gc-f-fretecot-w" style="' + (f.frete === 'Transportadora' ? '' : 'display:none') + '">Cotação do frete<input id="gc-f-fretecot" type="text" value="' + esc(f.freteCotacao) + '" placeholder="Nº da cotação"></label>' +
       '<label class="gcf">Desconto<span class="gc-un-toggle" style="margin-left:8px"><button type="button" class="gc-un-btn' + (UI.descTipo !== 'pct' ? ' on' : '') + '" data-desc-tipo="valor">R$</button><button type="button" class="gc-un-btn' + (UI.descTipo === 'pct' ? ' on' : '') + '" data-desc-tipo="pct">%</button></span><input id="gc-f-desc" type="text" inputmode="decimal" placeholder="0,00" value="' + esc(String(f.desc || '').replace('%', '')) + '"></label>' +
-      '<label class="gcf">Vendedor<select id="gc-f-vend">' + vendedores().map(function (v) { return '<option' + (v === f.vend ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="gcf full">Cliente <span style="color:var(--gcfnt)">(opcional na simulação)</span><input id="gc-f-cli" type="text" value="' + esc(f.cliente) + '" placeholder="Nome do cliente" list="gc-cli-list" autocomplete="off"><datalist id="gc-cli-list">' + clienteSugestoesOptions() + '</datalist></label>' +
-      '<div class="gc-cli-card hidden full" id="gc-cli-card"></div>' +
       '<label class="gcf full">Observações comerciais<textarea id="gc-f-obs">' + esc(f.obs) + '</textarea></label>' +
-      '</div><div class="gc-row"><button class="gc-btn dark" id="gc-add">Adicionar ao pedido</button></div></div>' +
-      '<div class="gc-blk"><h2>Itens <span>' + UI.itens.length + '</span></h2>' + itensHTML() + '</div>' +
+      '</div></div>' +
       '<div class="gc-blk"><h2>Simulações salvas <span>' + (store.sims || []).length + '</span></h2>' + simsHTML() + '</div>' +
       '</div>' +
       '<div class="gc-blk" id="gc-res">' + resultadoHTML(r, f) + '</div>' +
