@@ -18873,12 +18873,21 @@ function canonicalPayment(value) {
   if (key.includes('boleto')) return 'Boleto';
   return value;
 }
+// "Quitado - Pix Chave": venda anotada que já foi paga por inteiro, com a(s) forma(s) usada(s) no pagamento.
+function saleQuitadoTexto(vendas) {
+  const formas = [];
+  (vendas || []).forEach(v => saleAnotadoPagamentos(v).forEach(p => {
+    const f = canonicalPayment(p.forma || '') || p.forma;
+    if (f && formas.indexOf(f) < 0) formas.push(f);
+  }));
+  return 'Quitado' + (formas.length ? ' - ' + formas.join(' + ') : '');
+}
 function paymentDisplay(venda) {
   const grupo = typeof saleGrupoVendas === 'function' ? saleGrupoVendas(saleGrupoId(venda)) : [];
   let t;
   if (grupo.length >= 2 && grupo.some(saleIsAnotado)) {
     const g = grupoTotais(grupo);
-    t = `Compras unificadas: total ${fmtBR(g.total)} · pago ${fmtBR(g.recebido)} · ${g.falta > 0.009 ? 'falta ' + fmtBR(g.falta) : 'quitado'}`;
+    t = `Compras unificadas: total ${fmtBR(g.total)} · pago ${fmtBR(g.recebido)} · ${g.falta > 0.009 ? 'falta ' + fmtBR(g.falta) : saleQuitadoTexto(grupo)}`;
   } else t = paymentDisplayBase(venda) + (grupo.length >= 2 ? ' · unificada' : '');
   return venda && venda.doAlexandre ? t + ' · Alexandre (ficha)' : t;
 }
@@ -18910,7 +18919,7 @@ function paymentDisplayBase(venda) {
   }
   if (payment === 'Anotado') {
     const ultimo = typeof saleAnotadoPagamentos === 'function' ? saleAnotadoPagamentos(venda).map(p => p.data).filter(Boolean).sort().pop() : null;
-    if (typeof saleAnotadoQuitado === 'function' && saleAnotadoQuitado(venda)) return `${payment} · quitado${ultimo ? ' em ' + fmtDate(ultimo) : ''}`;
+    if (typeof saleAnotadoQuitado === 'function' && saleAnotadoQuitado(venda)) return saleQuitadoTexto([venda]);
     if (typeof saleAnotadoSaldoDevedor === 'function') return `${payment} · saldo ${fmtBR(saleAnotadoSaldoDevedor(venda))}${ultimo ? ' · último pago ' + fmtDate(ultimo) : ''}`;
   }
   return (payment || venda.pagamento || '—') + diaPago;
