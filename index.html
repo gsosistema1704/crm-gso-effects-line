@@ -13974,6 +13974,7 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
         <div class="h-actions"><button class="btn btn-primary" onclick="renderSaude(true)">Verificar de novo</button></div>
       </div>
       <div id="saude-resumo" class="saude-resumo"></div>
+      <div id="saude-numeracao"></div>
       <div id="saude-lista"></div>
     </div>
 
@@ -16479,7 +16480,8 @@ function saleToRow(v) {
       tipoVenda: v.tipoVenda || '',
       semBaixaEstoque: Boolean(v.semBaixaEstoque) || undefined,
       doAlexandre: Boolean(v.doAlexandre) || undefined,
-      pecasBaixadas: (Array.isArray(v.pecasBaixadas) && v.pecasBaixadas.length) ? v.pecasBaixadas : undefined
+      pecasBaixadas: (Array.isArray(v.pecasBaixadas) && v.pecasBaixadas.length) ? v.pecasBaixadas : undefined,
+      numeroAnterior: v.numeroAnterior || undefined
     }
   };
 }
@@ -16524,7 +16526,8 @@ function rowToSale(r) {
     tipoVenda: r.metadata?.tipoVenda || '',
     semBaixaEstoque: Boolean(r.metadata?.semBaixaEstoque),
     doAlexandre: Boolean(r.metadata?.doAlexandre),
-    pecasBaixadas: Array.isArray(r.metadata?.pecasBaixadas) ? r.metadata.pecasBaixadas : null
+    pecasBaixadas: Array.isArray(r.metadata?.pecasBaixadas) ? r.metadata.pecasBaixadas : null,
+    numeroAnterior: r.metadata?.numeroAnterior || null
   };
 }
 
@@ -28861,9 +28864,77 @@ function saudeAplicarDispensados(problemas) {
 const SAUDE_NIVEL = { alto: ['Urgente', 'bad'], medio: ['Atenção', 'warn'], baixo: ['Organização', 'gray'] };
 let saudeUltimo = [];
 let saudeChaves = [];
+// ---------- numeração das vendas (nº em ordem de data, sem buracos) ----------
+function numeracaoDiagnostico(lista) {
+  const dia = v => (/^\d{4}-\d{2}-\d{2}/.exec(String(v.data || '')) || [''])[0];
+  const ord = (lista || []).slice().sort((a, b) => dia(a).localeCompare(dia(b)) || (parseInt(a.numeroVenda, 10) || 1e9) - (parseInt(b.numeroVenda, 10) || 1e9) || String(a.id).localeCompare(String(b.id)));
+  let mudam = 0; ord.forEach((v, i) => { if ((parseInt(v.numeroVenda, 10) || 0) !== i + 1) mudam++; });
+  const nums = new Set((lista || []).map(v => parseInt(v.numeroVenda, 10)).filter(n => n > 0));
+  const max = nums.size ? Math.max.apply(null, Array.from(nums)) : 0;
+  return { total: (lista || []).length, buracos: Math.max(0, max - nums.size), mudam: mudam };
+}
+function saudeNumeracaoCard() {
+  const el = document.getElementById('saude-numeracao'); if (!el) return;
+  if (!isAdminUser()) { el.innerHTML = ''; return; }
+  const a = numeracaoDiagnostico(state.vendas), b = numeracaoDiagnostico(state.vendasLojista);
+  const ok = !a.mudam && !b.mudam;
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="card-title" style="margin-bottom:6px">Numeração das vendas</div>
+    <div class="card-sub" style="margin-bottom:10px">Vendas: ${a.total} (${a.buracos} números pulados, ${a.mudam} fora da ordem de data) · Lojistas: ${b.total} (${b.buracos} pulados, ${b.mudam} fora da ordem de data)</div>
+    ${ok ? '<div class="card-sub">Tudo certo: números em sequência, na ordem da data.</div>' : '<button class="btn btn-primary" onclick="gsoRenumerarVendas()">Renumerar pela data da venda</button><div class="form-help" style="margin-top:8px">Dá 1, 2, 3… na ordem do dia vendido (no mesmo dia, mantém a ordem atual). Baixa um arquivo com os números antigos antes de gravar e guarda o número antigo dentro de cada venda.</div>'}</div>`;
+}
+async function gsoRenumerarVendas() {
+  if (!isAdminUser()) { alert('Só o administrador pode renumerar.'); return; }
+  const client = getSupabaseClient(); if (!client) { alert('Sem conexão com o servidor.'); return; }
+  const a = numeracaoDiagnostico(state.vendas), b = numeracaoDiagnostico(state.vendasLojista);
+  if (!confirm('Renumerar as vendas pela data?\n\n• Vendas: ' + a.mudam + ' de ' + a.total + ' mudam de número\n• Lojistas: ' + b.mudam + ' de ' + b.total + ' mudam de número\n\nAntes de gravar, baixo um arquivo com os números antigos. Leva cerca de 1 minuto. Continuar?')) return;
+  const dia = r => (/^\d{4}-\d{2}-\d{2}/.exec(String(r.data || '')) || [''])[0];
+  const tabelas = ['crm_vendas', 'crm_vendas_lojista'], plano = [], backup = [];
+  try {
+    for (const table of tabelas) {
+      let rows = [];
+      for (let from = 0; ; from += 1000) {
+        const r = await client.from(table).select('*').range(from, from + 999);
+        if (r.error) throw r.error;
+        rows = rows.concat(r.data || []);
+        if (!r.data || r.data.length < 1000) break;
+      }
+      rows.sort((x, y) => dia(x).localeCompare(dia(y)) || (x.numero_venda == null ? 1e9 : x.numero_venda) - (y.numero_venda == null ? 1e9 : y.numero_venda) || String(x.id).localeCompare(String(y.id)));
+      const mudar = [];
+      rows.forEach((r, i) => {
+        const novo = i + 1;
+        backup.push({ tabela: table, id: r.id, cliente: r.cliente, data: dia(r), numero_antigo: r.numero_venda, numero_novo: novo });
+        if (r.numero_venda !== novo) {
+          const md = Object.assign({}, r.metadata || {});
+          if (r.numero_venda && !md.numeroAnterior) md.numeroAnterior = r.numero_venda;
+          mudar.push(Object.assign({}, r, { numero_venda: novo, metadata: md }));
+        }
+      });
+      plano.push({ table: table, mudar: mudar });
+    }
+    try { localStorage.setItem('gso_backup_numeracao', JSON.stringify(backup)); } catch (e) {}
+    const blob = new Blob([JSON.stringify(backup, null, 1)], { type: 'application/json' });
+    const lnk = document.createElement('a'); lnk.href = URL.createObjectURL(blob); lnk.download = 'numeracao-antiga-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(lnk); lnk.click(); setTimeout(() => { URL.revokeObjectURL(lnk.href); lnk.remove(); }, 1500);
+    await new Promise(r => setTimeout(r, 800));
+    let gravadas = 0;
+    for (const pl of plano) {
+      for (let i = 0; i < pl.mudar.length; i += 150) {
+        const chunk = pl.mudar.slice(i, i + 150);
+        const up = await client.from(pl.table).upsert(chunk, { onConflict: 'id' });
+        if (up.error) throw up.error;
+        gravadas += chunk.length;
+      }
+    }
+    alert('Pronto! ' + gravadas + ' vendas renumeradas (o arquivo com os números antigos foi baixado). A página vai recarregar.');
+    location.reload();
+  } catch (err) {
+    alert('Parei no meio: ' + (err && err.message || err) + '\n\nNada fica pela metade de forma errada: é só clicar de novo em Renumerar para continuar de onde parou.');
+  }
+}
 async function renderSaude(forcar) {
   const lista = document.getElementById('saude-lista');
   if (!lista) return;
+  try { saudeNumeracaoCard(); } catch (e) {}
   lista.innerHTML = '<div class="card"><div class="card-sub">Verificando…</div></div>';
   // 1) verificações locais (instantâneas) aparecem na hora; 2) a conferência com o servidor vem depois, com limite de tempo
   let locais = [];
