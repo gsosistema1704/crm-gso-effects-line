@@ -25195,6 +25195,7 @@ function renderVerMaisVenda(id) {
     <div class="form-actions" style="margin-top:14px;">
       <button class="btn btn-small" onclick="printSaleLabelById('${r.id}')">Recibo</button>
       <button class="btn btn-small" onclick="window.gsoCalc.cotacaoDeVenda(findVendaAny('${r.id}'))" title="Gera o modelo de cotação com transportadora com os dados do cliente, caixas, peso e valor da nota">Cotação transportadora</button>
+      <button class="btn btn-small" onclick="window.gsoCalc.simulacaoDeVenda(findVendaAny('${r.id}'))" title="Cria uma simulação salva na Calculadora com os produtos e valores desta venda">Transformar em simulação</button>
     </div>
   `;
 }
@@ -34149,6 +34150,69 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
     if (!document.getElementById('gc-mo-box')) { alert('Abra a Calculadora uma vez e tente de novo.'); return; }
     mostrarCotacao(c);
   }
+  // Venda já lançada (cliente final ou lojista) -> simulação salva na Calculadora, com o que foi realmente cobrado.
+  function simulacaoDeVenda(venda) {
+    if (!venda) return;
+    if (!$('#gso-calc')) mount();
+    store.sims = store.sims || [];
+    var jaExiste = store.sims.filter(function (x) { return x.vendaId === venda.id; })[0];
+    if (jaExiste && !confirm('Já existe uma simulação salva desta venda (' + jaExiste.quando + '). Criar outra mesmo assim?')) return;
+    var lojista = (state.vendasLojista || []).indexOf(venda) >= 0;
+    var tipo = lojista ? 'Revendedor (Lojista)' : 'Consumidor final';
+    var base;
+    if (venda.items && venda.items.length) {
+      base = venda.items.map(function (it) {
+        var prod = it.catalogProduto || it.produto || '';
+        var un = Number(it.qtdUnidades != null ? it.qtdUnidades : it.qtd) || 0;
+        return { produto: prod, tamanho: correctedCatalogSize(prod, it.catalogTamanho || it.tamanho || ''), formato: it.formato === 'CX' ? 'CX' : 'UN', aroma: it.aroma || 'Neutro',
+          qtdUnidades: un, qtdEntrada: Number(it.qtdEntrada != null ? it.qtdEntrada : un) || 0, preco: Number(it.preco) || 0, brinde: !!it.brinde };
+      });
+    } else {
+      var lv = (venda.catalogProduto && venda.catalogTamanho)
+        ? [{ produto: venda.catalogProduto, tamanho: venda.catalogTamanho, aroma: venda.aroma, qtd: venda.qtd || 1, formato: venda.formato === 'CX' ? 'CX' : 'UN' }]
+        : parseProdutoLivreEmItens(venda.produto, venda.tamanho, venda.aroma, venda.qtd);
+      var totQ = lv.reduce(function (t, x) { return t + x.qtd; }, 0) || 1;
+      base = lv.map(function (x) { return { produto: x.produto, tamanho: x.tamanho, formato: x.formato === 'CX' ? 'CX' : 'UN', aroma: x.aroma || 'Neutro', qtdUnidades: x.qtd, qtdEntrada: x.qtd, preco: round2((Number(venda.valor) || 0) * x.qtd / totQ), brinde: false }; });
+    }
+    var itens = [], fora = [];
+    base.forEach(function (b) {
+      var ops = embOpcoes(b.produto);
+      var op = ops.filter(function (o) { return o.tamanho === b.tamanho && o.formato === b.formato; })[0] || ops.filter(function (o) { return o.tamanho === b.tamanho && o.formato === 'UN'; })[0];
+      if (!op || !(b.qtdUnidades > 0)) { fora.push([b.produto, b.tamanho].filter(Boolean).join(' ')); return; }
+      var qtdE = (op.formato === 'CX') ? (b.formato === 'CX' ? b.qtdEntrada : Math.max(1, Math.round(b.qtdUnidades / op.fator))) : b.qtdUnidades;
+      var tab = precoEntradaPara(b.produto, op.tamanho, op.formato, tipo);
+      var total = b.brinde ? 0 : (b.preco > 0 ? round2(b.preco) : (tab == null ? 0 : round2(tab * qtdE)));
+      itens.push({ produto: b.produto, tamanho: op.tamanho, formato: op.formato, fator: op.fator, embLabel: op.label,
+        aroma: aromaCfg(b.produto).usa ? b.aroma : 'Neutro', qtdEntrada: qtdE, unidades: qtdE * op.fator,
+        precoEntrada: qtdE ? round2(total / qtdE) : 0, total: total, custoUn: custoInfo(keyOf(b.produto, op.tamanho)).total });
+    });
+    if (!itens.length) { alert('Não consegui montar a simulação: nenhum produto desta venda existe na Calculadora.'); return; }
+    var bruto = itens.reduce(function (t, i) { return t + i.total; }, 0);
+    var freteV = Number(venda.frete) || 0;
+    var produtosVal = Math.max(0, (Number(venda.valor) || 0) - freteV);
+    var desc = bruto - produtosVal > 0.01 ? round2(bruto - produtosVal) : 0;
+    var pagC = (typeof canonicalPayment === 'function') ? canonicalPayment(venda.pagamento || '') : (venda.pagamento || '');
+    var pag = /^Pix/.test(pagC) ? 'Pix' : /^Crédito/.test(pagC) ? 'Crédito' : ['Débito', 'Boleto', 'Dinheiro'].indexOf(pagC) >= 0 ? pagC : 'A combinar';
+    var vend = vendedores().indexOf(venda.vendedor) >= 0 ? venda.vendedor : usuarioAtual();
+    var ctx = { params: params(), desconto: desc ? String(desc) : '', descontoTipo: 'valor', freteTipo: freteV ? 'Transportadora' : 'A combinar', freteValor: freteV ? String(freteV) : '', fretePagador: 'Cliente', pagamento: pag, tipoCliente: tipo, aplicarTaxaFin: false, fiscalPct: '' };
+    var r = computeOrder(itens, ctx);
+    var sim = {
+      id: 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      quando: hojeBR(), cliente: venda.cliente || '—', tipo: tipo, pag: pag, fiscalPct: '', frete: freteV ? 'Transportadora' : 'A combinar', freteV: freteV ? String(freteV).replace('.', ',') : '', freteTransp: '', freteCotacao: '', fretePagador: 'Cliente',
+      desc: desc ? String(desc).replace('.', ',') : '', descTipo: 'valor', obs: [venda.obs, 'Origem: venda nº ' + (venda.numeroVenda || '—')].filter(Boolean).join(' · '), vend: vend,
+      itens: itens, valor: r.totalComFrete, margem: r.margem == null ? null : Math.round(r.margem * 10) / 10, statusLabel: r.status.label, statusCls: r.status.cls,
+      conv: false, vendaId: venda.id, vendaNum: venda.numeroVenda || null
+    };
+    store.sims.unshift(sim); if (store.sims.length > 60) store.sims.length = 60;
+    save();
+    try { if ($('#gc-pedido') && $('#gc-pedido').dataset.built) renderPedido(); } catch (e) {}
+    var msg = 'Simulação criada a partir da venda nº ' + (venda.numeroVenda || '—') + ' (' + fmt(sim.valor) + ').' + (fora.length ? '\n\nNão entraram (não existem na Calculadora): ' + fora.join(', ') + '.' : '') + '\n\nAbrir agora na Calculadora?';
+    if (confirm(msg)) {
+      try { if (typeof closeVerMais === 'function') closeVerMais(); } catch (e) {}
+      window.navTo('calculadora');
+      reabrirSim(sim.id);
+    }
+  }
   function mostrarCotacao(c) {
     moOpen('<b id="gc-mo-t">Cotação com transportadora</b>' +
       '<div class="gc-hint" id="gc-mo-hint">' + (c.avisos.length ? 'Atenção: ' + esc(c.avisos.join(' · ')) + '. Edite antes de copiar.' : 'Dois modelos prontos — edite antes de copiar, se quiser.') + '</div>' +
@@ -34239,7 +34303,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
     var sims = store.sims || [];
     if (!sims.length) return '<div class="gc-hint" style="padding:6px 0">Nenhuma simulação salva ainda.</div>';
     return sims.slice(0, 8).map(function (s) {
-      return '<div class="gc-item"><div class="p">' + esc(s.cliente) + (s.conv ? ' <span class="gc-pill gray">virou venda</span>' : '') +
+      return '<div class="gc-item"><div class="p">' + esc(s.cliente) + (s.conv ? ' <span class="gc-pill gray">virou venda</span>' : '') + (s.vendaNum ? ' <span class="gc-pill gray">da venda nº ' + esc(s.vendaNum) + '</span>' : '') +
         '<small>' + esc(s.quando) + ' · ' + fmt(s.valor) + ' · margem ' + (s.margem == null ? '—' : String(s.margem).replace('.', ',') + '%') + '</small></div>' +
         '<span class="gc-pill ' + (s.statusCls || 'gray') + '">' + esc(s.statusLabel || '—') + '</span>' +
         '<button class="gc-lnk" data-sim-re="' + s.id + '" style="margin-left:10px">Reabrir</button>' +
@@ -36616,7 +36680,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       };
     }
   }
-  window.gsoCalc = { cotacaoDeVenda: cotacaoDeVenda, _custoInfo: custoInfo, _custoLitroDe: custoLitroDe, _receitaDe: receitaDe, _computeOrder: computeOrder, _num: num, _margemDe: margemDe, _statusDe: statusDe, _margemStatusDe: margemStatusDe, _faixaDe: faixaDe, _store: function () { return store; }, _save: save, _pecasDoAnuncio: pecasDoAnuncio, _baixarPecas: baixarPecas, _merge3: merge3, _pull: pullRemote, _params: params, _materiais: materiais, _materiaisLabels: function () { return Object.assign({}, store.materiaisLabels); }, _precoEntrada: precoEntradaPara, mostrarNoLab: mostrarNoLab, refresh: function () { renderPedido(); renderBatelada(); renderFormulacao(); renderEstrategia(); renderML(); } };
+  window.gsoCalc = { cotacaoDeVenda: cotacaoDeVenda, simulacaoDeVenda: simulacaoDeVenda, _custoInfo: custoInfo, _custoLitroDe: custoLitroDe, _receitaDe: receitaDe, _computeOrder: computeOrder, _num: num, _margemDe: margemDe, _statusDe: statusDe, _margemStatusDe: margemStatusDe, _faixaDe: faixaDe, _store: function () { return store; }, _save: save, _pecasDoAnuncio: pecasDoAnuncio, _baixarPecas: baixarPecas, _merge3: merge3, _pull: pullRemote, _params: params, _materiais: materiais, _materiaisLabels: function () { return Object.assign({}, store.materiaisLabels); }, _precoEntrada: precoEntradaPara, mostrarNoLab: mostrarNoLab, refresh: function () { renderPedido(); renderBatelada(); renderFormulacao(); renderEstrategia(); renderML(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else setTimeout(init, 0);
 })();
