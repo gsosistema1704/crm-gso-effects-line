@@ -13451,9 +13451,10 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
     <div class="modal-bg" id="modal-compra-editar" onclick="if(event.target===this)Lab.closeModal('modal-compra-editar')">
       <div class="modal modal-wide" style="max-width:640px">
         <div class="modal-title">Editar compra registrada</div>
-        <div class="form-help" style="margin:-4px 0 12px">Os valores são só para você consultar: não entram no financeiro e não mexem no estoque.</div>
+        <div class="form-help" style="margin:-4px 0 12px">Dia, valores e forma de pagamento são só para você consultar: não entram no financeiro e não mexem no estoque.</div>
         <input type="hidden" id="cmped-id">
         <div id="cmped-resumo" class="form-help" style="margin-bottom:8px"></div>
+        <div style="margin-bottom:10px"><label class="form-label">Dia da compra</label><input class="form-input" type="date" id="cmped-data" style="max-width:200px"></div>
         <div id="cmped-itens"></div>
         <div class="cmp-total"><span>Total da compra</span><b id="cmped-total">R$ 0,00</b></div>
         <div><label class="form-label">Forma de pagamento</label><input class="form-input" id="cmped-pag" list="compra-pag-opcoes" placeholder="ex.: Pix, boleto em 3x, cartão da P&amp;G…" maxlength="80"></div>
@@ -39399,6 +39400,7 @@ function editarCompra(id) {
     <div class="cmp-lin-item"><b>${escapeHtml(i.titulo)}</b>${i.tampaQtd ? `<small> + ${fmtNum(i.tampaQtd)} tampas</small>` : ''}</div>
     <div class="form-help" style="align-self:center">${fmtNum(i.qtd)} ${escapeHtml(i.unidade || '')}</div>
     <input class="form-input cmped-valor" data-n="${n}" type="text" inputmode="decimal" value="${escapeHtml(String(Number(i.valor) ? fmtBR(i.valor) : ''))}" placeholder="Valor pago" oninput="Lab.compraEdRecalc()"></div>`).join('');
+  document.getElementById('cmped-data').value = String(c.data || '').slice(0, 10);
   document.getElementById('cmped-pag').value = c.pagamento || '';
   document.getElementById('cmped-obs').value = c.obs || '';
   document.getElementById('cmped-erro').textContent = '';
@@ -39415,13 +39417,15 @@ async function salvarEdicaoCompra() {
   const id = document.getElementById('cmped-id').value;
   const erro = document.getElementById('cmped-erro'); erro.textContent = '';
   const valores = [...document.querySelectorAll('#cmped-itens .cmped-valor')].map(i => Math.round((finParse(i.value) || 0) * 100) / 100);
+  const dia = document.getElementById('cmped-data').value;
+  if (!dia) { erro.textContent = 'Informe o dia da compra.'; return; }
   const pag = document.getElementById('cmped-pag').value.trim(), obs = document.getElementById('cmped-obs').value.trim();
   const btn = document.getElementById('cmped-salvar'); btn.disabled = true;
   try {
     await comprasGravar(lista => {
       const c = lista.find(x => x.id === id); if (!c) throw new Error('Esta compra não existe mais.');
       (c.itens || []).forEach((i, n) => { if (n < valores.length) i.valor = valores[n]; });
-      c.total = compraTotalItens(c.itens); c.pagamento = pag; c.obs = obs;
+      c.total = compraTotalItens(c.itens); c.data = dia; c.pagamento = pag; c.obs = obs;
       c.editadoEm = new Date().toISOString(); c.editadoPor = currentUserName();
     });
     closeModal('modal-compra-editar'); renderCompras();
