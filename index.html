@@ -12533,7 +12533,7 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
     </header>
     <div id="mobile-sidebar-backdrop" class="mobile-sidebar-backdrop" onclick="closeMobileSidebar()" aria-hidden="true"></div>
     <button id="floating-theme-toggle" class="floating-theme-toggle" type="button" onclick="toggleFloatingTheme()" title="Ativar modo escuro" aria-label="Ativar modo escuro">☀</button>
-    <button id="scroll-top-button" class="scroll-top-button" type="button" onclick="Lab.abrirMateriaPrimaAcabou()" title="Tirar matéria-prima do estoque" aria-label="Tirar matéria-prima do estoque">↓</button>
+    <button id="scroll-top-button" class="scroll-top-button" type="button" onclick="Lab.abrirMateriaPrimaAcabou()" title="Tirar do estoque" aria-label="Tirar do estoque">↓</button>
 	  <aside class="sidebar" id="sidebar">
 	    <button class="sidebar-collapse-btn" onclick="toggleSidebarCollapsed()" title="Minimizar menu">›</button>
 	    <div class="sb-brand" onclick="navTo('inteligencia')" title="Abrir Visão geral">
@@ -13433,10 +13433,10 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
 
     <div class="modal-bg" id="modal-mp-acabou" onclick="if(event.target===this)Lab.closeModal('modal-mp-acabou')">
       <div class="modal modal-wide" style="max-width:560px">
-        <div class="modal-title">Tirar matéria-prima do estoque</div>
-        <div class="form-help" style="margin:-4px 0 12px">Escolha a matéria-prima e quanto saiu (ou acabou). O estoque do sistema diminui na hora. Ex.: tem 4 de A1 e acabaram 2 → coloque 2, o sistema passa a ter 2.</div>
+        <div class="modal-title">Tirar do estoque</div>
+        <div class="form-help" style="margin:-4px 0 12px">Escolha o item (matérias-primas e rótulos primeiro, depois o resto) e quanto saiu (ou acabou). O estoque do sistema diminui na hora. Ex.: tem 4 de A1 e acabaram 2 → coloque 2, o sistema passa a ter 2.</div>
         <div id="mpac-linhas"></div>
-        <button type="button" class="btn btn-small" onclick="Lab.mpacAddLinha()">+ Tirar outra matéria-prima</button>
+        <button type="button" class="btn btn-small" onclick="Lab.mpacAddLinha()">+ Tirar outro item</button>
         <div id="mpac-zeradas" class="form-help" style="margin-top:10px"></div>
         <div style="margin-top:10px"><label class="form-label">Motivo (opcional)</label><input class="form-input" id="mpac-motivo" maxlength="80" placeholder="ex.: acabou, vazou, perda, usei na batelada…"></div>
         <div id="mpac-erro" class="cmp-erro"></div>
@@ -37732,7 +37732,7 @@ function atualizarSetaFalta() {
   const n = materiasPrimasAcabadas().length;
   if (!badge) { badge = document.createElement('span'); badge.className = 'mpac-badge'; b.appendChild(badge); }
   badge.textContent = n > 99 ? '99+' : String(n); badge.style.display = n ? '' : 'none';
-  b.title = 'Tirar matéria-prima do estoque' + (n ? ' (' + n + ' já zerada' + (n === 1 ? '' : 's') + ')' : '');
+  b.title = 'Tirar do estoque' + (n ? ' (' + n + ' já zerada' + (n === 1 ? '' : 's') + ')' : '');
 }
 async function abrirMateriaPrimaAcabou() {
   if (!encaixotarEhAdmin()) return;
@@ -37741,15 +37741,23 @@ async function abrirMateriaPrimaAcabou() {
   document.getElementById('mpac-motivo').value = '';
   document.getElementById('mpac-erro').textContent = '';
   const z = materiasPrimasAcabadas();
-  document.getElementById('mpac-zeradas').innerHTML = z.length ? '<b>Já zeradas no sistema:</b> ' + z.map(i => escapeHtml(i.titulo)).join(', ') : '';
+  document.getElementById('mpac-zeradas').innerHTML = z.length ? '<b>Matérias-primas já zeradas:</b> ' + z.map(i => escapeHtml(i.titulo)).join(', ') : '';
   mpacAddLinha();
   const modal = document.getElementById('modal-mp-acabou');
   if (modal && modal.parentNode !== document.body) document.body.appendChild(modal);
   openModal('modal-mp-acabou');
 }
 function mpacOpcoes() {
-  const lista = (state.insumos || []).filter(i => i.ativo !== false && i.tipo === 'materia_prima').sort((a, b) => String(a.titulo).localeCompare(String(b.titulo), 'pt-BR'));
-  return '<option value="">Escolha a matéria-prima…</option>' + lista.map(i => `<option value="${escapeHtml(i.id)}">${escapeHtml(i.titulo)} — estoque ${fmtNum(i.estoque)} ${escapeHtml(i.unidade || '')}</option>`).join('');
+  const ativos = (state.insumos || []).filter(i => i.ativo !== false);
+  const ordena = (a, b) => String(a.titulo).localeCompare(String(b.titulo), 'pt-BR');
+  const opt = i => `<option value="${escapeHtml(i.id)}">${escapeHtml(i.titulo)} — estoque ${fmtNum(i.estoque)} ${escapeHtml(i.unidade || '')}</option>`;
+  const grupo = (nome, lista) => lista.length ? `<optgroup label="${nome}">${lista.sort(ordena).map(opt).join('')}</optgroup>` : '';
+  const mp = ativos.filter(i => i.tipo === 'materia_prima');
+  const rot = ativos.filter(i => i.tipo === 'rotulo');
+  const resto = ativos.filter(i => i.tipo !== 'materia_prima' && i.tipo !== 'rotulo');
+  const nomes = { garrafa: 'Garrafas', tampa: 'Tampas', essencia: 'Essências', produto: 'Produtos prontos', caixa: 'Caixas', deionizador: 'Deionizador' };
+  const tipos = [...new Set(resto.map(i => i.tipo))].sort((a, b) => String(nomes[a] || 'Outros').localeCompare(String(nomes[b] || 'Outros'), 'pt-BR'));
+  return '<option value="">Escolha o item…</option>' + grupo('Matérias-primas', mp) + grupo('Rótulos', rot) + tipos.map(t => grupo(nomes[t] || 'Outros', resto.filter(i => i.tipo === t))).join('');
 }
 function mpacAddLinha() {
   document.getElementById('mpac-linhas').insertAdjacentHTML('beforeend', `<div class="mpac-lin" style="margin-bottom:10px">
@@ -37777,19 +37785,19 @@ async function salvarSaidaMateriaPrima() {
   for (const lin of document.querySelectorAll('#mpac-linhas .mpac-lin')) {
     const id = lin.querySelector('.mpac-sel').value, q = finParse(lin.querySelector('.mpac-qtd').value) || 0;
     if (!id && !q) continue;
-    if (!id) { erro.textContent = 'Escolha a matéria-prima em todas as linhas (ou remova a linha vazia).'; return; }
-    if (q <= 0) { erro.textContent = 'Informe quanto saiu de cada matéria-prima.'; return; }
+    if (!id) { erro.textContent = 'Escolha o item em todas as linhas (ou remova a linha vazia).'; return; }
+    if (q <= 0) { erro.textContent = 'Informe quanto saiu de cada item.'; return; }
     saidas[id] = (saidas[id] || 0) + q;
   }
   const ids = Object.keys(saidas);
-  if (!ids.length) { erro.textContent = 'Escolha pelo menos uma matéria-prima e a quantidade.'; return; }
+  if (!ids.length) { erro.textContent = 'Escolha pelo menos um item e a quantidade.'; return; }
   for (const id of ids) {
     const ins = state.insumos.find(i => i.id === id);
-    if (!ins) { erro.textContent = 'Matéria-prima não encontrada.'; return; }
+    if (!ins) { erro.textContent = 'Item não encontrado.'; return; }
     if (saidas[id] > Number(ins.estoque) + 0.0001) { erro.textContent = ins.titulo + ': o sistema só tem ' + fmtNum(ins.estoque) + ' ' + (ins.unidade || '') + ', não dá para tirar ' + fmtNum(saidas[id]) + '.'; return; }
   }
   const motivo = document.getElementById('mpac-motivo').value.trim();
-  const origem = 'Saída manual — ' + (motivo || 'matéria-prima acabou') + ' (seta do estoque)';
+  const origem = 'Saída manual — ' + (motivo || 'acabou') + ' (seta do estoque)';
   const btn = document.getElementById('mpac-salvar'); btn.disabled = true;
   const client = getSupabaseClient(), falhas = [], ok = [];
   for (const id of ids) {
