@@ -11939,6 +11939,8 @@ body.theme-dark .fx-rapido-ok { color: #86D9A6; }
 #modal-compra .cmp-chips button.ativo { background: #2a6fc9 !important; border-color: #2a6fc9 !important; color: #fff !important; }
 #modal-compra .form-actions { flex-wrap: wrap; }
 body:has(#modal-compra.show) #gso-fab-row { display: none !important; }
+/* Botões flutuantes só aparecem depois de entrar com a senha (nunca na tela de login) */
+body:has(#login-page:not(.hidden)) #gso-fab-row { display: none !important; }
 @media (max-width: 640px) { body:has(.modal-bg.show) #gso-fab-row { display: none !important; } }
 #modal-compra .cmp-ver { margin-right: auto; }
 .cmp-erro { color: #B0322F; font-size: 13px; min-height: 0; margin-top: 8px; }
