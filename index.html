@@ -15643,6 +15643,12 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
         <input type="date" class="form-input" id="an-novo-data">
       </div>
     </div>
+    <div class="form-row" style="margin-top:6px;">
+      <div>
+        <label class="form-label">Forma de pagamento</label>
+        <select class="form-input" id="an-novo-forma"><option>Pix Chave</option><option>Pix Qr Code</option><option>Dinheiro</option><option>Débito</option><option>Crédito</option><option>Crédito à vista</option><option>Boleto</option><option>Transferência</option></select>
+      </div>
+    </div>
     <div class="form-actions" style="margin-top:6px;">
       <button class="btn btn-primary" onclick="adicionarPagamentoAnotado()" style="width:100%;">+ Registrar este pagamento</button>
     </div>
@@ -22711,7 +22717,7 @@ function anRenderPagamentos(venda, origem) {
   const saldo = saleAnotadoSaldoDevedor(venda);
   document.getElementById('an-pago').textContent = fmtBR(pago);
   document.getElementById('an-saldo').textContent = fmtBR(saldo);
-  document.getElementById('an-status').innerHTML = saleAnotadoQuitado(venda) ? '<span class="pill pill-green">Quitado</span>' : '<span class="pill pill-amber">Pendente</span>';
+  document.getElementById('an-status').innerHTML = saleAnotadoQuitado(venda) ? '<span class="pill pill-green">' + escapeHtml(saleQuitadoTexto([venda])) + '</span>' : '<span class="pill pill-amber">Pendente</span>';
   const lista = document.getElementById('an-lista');
   if (!pagamentos.length) {
     lista.innerHTML = '<div class="form-help">Nenhum pagamento registrado ainda.</div>';
@@ -22720,7 +22726,7 @@ function anRenderPagamentos(venda, origem) {
   const naVenda = saleDivisaoPagas(venda).length;
   lista.innerHTML = pagamentos.map((p, idx) => `
     <div class="an-pagamento-row">
-      <span>${fmtDate(p.data)}</span>
+      <span>${fmtDate(p.data)}${p.forma ? ' · ' + escapeHtml(p.forma) : ''}</span>
       <span class="num">${fmtBR(p.valor)}</span>
       ${idx < naVenda ? `<span class="form-help" style="margin:0">${escapeHtml(p.forma || '')} · na venda</span>` : `<button type="button" class="btn btn-small btn-danger" onclick="removerPagamentoAnotado('${venda.id}', ${idx - naVenda}, ${attrJsString(origem || 'vendas')})" data-tooltip="Remover este pagamento">Remover</button>`}
     </div>
@@ -22754,7 +22760,8 @@ async function adicionarPagamentoAnotado() {
   const data = perguntarDataRecebimento('Em que dia este pagamento de ' + fmtBR(valor) + ' foi recebido?\n\nEle entra no faturamento do mês dessa data.\nUse dd/mm/aaaa.', dataPadrao);
   if (!data) return;
   document.getElementById('an-novo-data').value = data;
-  const pagamentos = [...saleAnotadoRegistrados(venda), { valor: round2(valor), data }];
+  const forma = document.getElementById('an-novo-forma')?.value || '';
+  const pagamentos = [...saleAnotadoRegistrados(venda), { valor: round2(valor), data, forma }];
   const ok = await salvarPagamentosAnotado(venda, pagamentos, origem);
   if (!ok) return;
   document.getElementById('an-novo-valor').value = '';
