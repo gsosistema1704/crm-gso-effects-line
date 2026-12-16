@@ -16988,7 +16988,12 @@ async function syncCollectionToSupabase(key, data) {
     return;
   }
   const session = await getSupabaseSession();
-  if (!session) return;
+  if (!session) {
+    // Entrou pelo sistema online mas a sessão caiu (comum no celular): antes isso passava em silêncio e a venda
+    // ficava só no aparelho. Agora avisa em vermelho e tenta de novo.
+    if (state.session && state.session.mode === 'supabase') throw new Error('sessão expirada — saia e entre de novo');
+    return;
+  }
   ensureLocalIds();
   if (key === 'vendas') await upsertVendasPreservandoNumero('crm_vendas', data);
   if (key === 'vendasLojista') await upsertVendasPreservandoNumero('crm_vendas_lojista', data);
