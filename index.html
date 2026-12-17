@@ -16392,7 +16392,8 @@ function gsoIniciarAlertas() {
   setTimeout(gsoAtualizarAvisoPermissoes, 2500);
   setTimeout(async () => { await updateRecadosBadge(); gsoChecarRecadosNovos(); gsoChecarAlertasRecados(); }, 1500);
   setInterval(gsoPollingGeral, 15000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) gsoPollingGeral(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) gsoDescarregarSalvamentos(); else gsoPollingGeral(); });
+  window.addEventListener('pagehide', gsoDescarregarSalvamentos);
   window.addEventListener('online', gsoPollingGeral);
 }
 
@@ -16894,10 +16895,46 @@ function gsoPendentesDe(table) {
 function gsoGravarPendentes(table, set) {
   try { localStorage.setItem('gso_pend_' + table, JSON.stringify(Array.from(set))); } catch (e) {}
 }
+// Venda nova fica anotada como "pendente de envio" NO MESMO INSTANTE em que é guardada no aparelho.
+// Antes a anotação só vinha depois de esperar a internet; no celular (rede lenta, aba suspensa ou recarregada
+// nesse intervalo) a venda sumia: a lista do servidor entrava por cima e ela nunca chegava a ser enviada.
+const gsoIdsGuardados = {};
+let gsoAvisarSalvo = 0;
+function gsoMarcarNovasComoPendentes(key, data) {
+  const table = { vendas: 'crm_vendas', vendasLojista: 'crm_vendas_lojista' }[key];
+  if (!table || !Array.isArray(data)) return;
+  let prev = gsoIdsGuardados[key];
+  if (!prev) {
+    try { prev = new Set((JSON.parse(localStorage.getItem('gso_' + key) || '[]') || []).map(v => v && v.id)); } catch (e) { prev = new Set(); }
+  }
+  const atual = new Set();
+  data.forEach(v => { if (v && v.id) atual.add(v.id); });
+  gsoIdsGuardados[key] = atual;
+  const noServidor = gsoUltimoEnviado[table];
+  const novos = [...atual].filter(id => !prev.has(id) && !(noServidor && noServidor.has(id)));
+  if (!novos.length) return;
+  const pend = gsoPendentesDe(table); novos.forEach(id => pend.add(id)); gsoGravarPendentes(table, pend);
+  gsoAvisarSalvo += novos.length;
+}
+function gsoAvisoVendaGravada() {
+  if (!gsoAvisarSalvo) return;
+  gsoAvisarSalvo = 0;
+  let el = document.getElementById('gso-toast-salvo');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'gso-toast-salvo'; el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#188038;color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:600;z-index:99999;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:92vw;text-align:center';
+    document.body.appendChild(el);
+  }
+  el.textContent = '✓ Venda gravada no servidor';
+  el.style.display = 'block';
+  clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+}
 function gsoPendentesLocais(table, locais, linhasServidor) {
   const pend = gsoPendentesDe(table);
   if (!pend.size) return [];
   const noServidor = new Set((linhasServidor || []).map(r => r.id));
+  // limpa da lista de pendentes o que o servidor já tem (evita a lista crescer para sempre)
+  if (linhasServidor && linhasServidor.length) { let mudou = false; [...pend].forEach(id => { if (noServidor.has(id)) { pend.delete(id); mudou = true; } }); if (mudou) gsoGravarPendentes(table, pend); }
   return (locais || []).filter(v => pend.has(v.id) && !noServidor.has(v.id));
 }
 const GSO_CHAVE_DA_TABELA = { crm_vendas: 'vendas', crm_vendas_lojista: 'vendasLojista' };
@@ -17008,6 +17045,20 @@ async function syncCollectionToSupabase(key, data) {
   setSyncStatus('online', 'Sincronizado');
 }
 
+// Celular: ao trocar de aplicativo ou travar a tela o navegador pode suspender a página em segundos.
+// Em vez de esperar o atraso normal, manda para o servidor imediatamente o que ainda estava na fila.
+function gsoDescarregarSalvamentos() {
+  Object.keys(remoteSaveTimers).forEach(key => {
+    clearTimeout(remoteSaveTimers[key]);
+    const payload = remoteSavePending[key];
+    delete remoteSaveTimers[key]; delete remoteSavePending[key];
+    if (!payload) return;
+    syncCollectionToSupabase(key, payload)
+      .then(() => gsoSalvouOk(key))
+      .catch(err => { console.warn('Supabase sync error:', err); setSyncStatus('offline', 'Pendente de sincronização'); gsoMostrarFalhaSalvar(key); })
+      .finally(() => { activeSaveKeys.delete(key); });
+  });
+}
 function queueRemoteSave(key, data) {
   if (!['vendas','vendasLojista','lojistas','clientes','fiscais','produtos'].includes(key)) return;
   // Lojistas (cadastro e vendas) só o administrador grava; para usuário comum o servidor recusa e aparecia o aviso vermelho à toa.
@@ -17022,7 +17073,7 @@ function queueRemoteSave(key, data) {
     delete remoteSaveTimers[key];
     setSyncStatus('syncing', 'Sincronizando...');
     syncCollectionToSupabase(key, payload)
-      .then(() => gsoSalvouOk(key))
+      .then(() => { gsoSalvouOk(key); if (key === 'vendas' || key === 'vendasLojista') gsoAvisoVendaGravada(); })
       .catch(err => {
         console.warn('Supabase sync error:', err);
         setSyncStatus('offline', 'Pendente de sincronização');
@@ -18508,6 +18559,7 @@ const STORE = {
 	    };
 	  },
   save(key, data) {
+    try { gsoMarcarNovasComoPendentes(key, data); } catch (e) { console.warn(e); }
     localStorage.setItem('gso_' + key, JSON.stringify(data));
     queueRemoteSave(key, data);
   },
