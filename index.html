@@ -14491,10 +14491,10 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
           <div class="dashboard-date" id="dashboard-date">Canoas</div>
           <button class="btn btn-primary btn-nova-venda" onclick="navTo('nova')" data-tooltip="Registrar uma nova venda">+ Nova venda</button>
           <select id="intel-period" class="intel-period-select" onchange="intelSetPeriod(this.value)" title="Filtrar por período"><option value="all">Todos os anos</option></select>
-          <button class="btn" onclick="gsoIntelExport()">Exportar lista de hoje</button>
+          <button class="btn" id="intel-export-btn" onclick="gsoIntelExport()">Exportar lista de hoje</button>
         </div>
       </div>
-      <div class="subtabs">
+      <div class="subtabs" id="intel-subtabs">
         <div class="subtab active" data-intel-tab="overview" onclick="switchInteligenciaTab('overview')">Visão geral</div>
         <div class="subtab" data-intel-tab="call" onclick="switchInteligenciaTab('call')">Quem chamar hoje</div>
         <div class="subtab" data-intel-tab="relatorios" onclick="switchInteligenciaTab('relatorios')">Relatórios</div>
@@ -19583,7 +19583,7 @@ function toggleSidebarCollapsed() {
 // pra quem não é admin, então não precisa do blur genérico da view inteira aqui.
 // 'produtos' também é liberada — renderProdutos() já deixa a tabela de preços
 // só-leitura e esconde a gestão de cadastros pra quem não é admin.
-const VIEWS_LIBERADAS_SEM_ADMIN = ['vendas', 'nova', 'perfil', 'clientes', 'produtos', 'recados'];
+const VIEWS_LIBERADAS_SEM_ADMIN = ['inteligencia', 'vendas', 'nova', 'perfil', 'clientes', 'produtos', 'recados'];
 function aplicarRestricaoAdmin(view) {
   const viewEl = document.getElementById('view-' + view);
   if (!viewEl) return;
@@ -32554,13 +32554,14 @@ function intelSegmentosCardsHtml(listaCliAtivos) {
 
 function intelRenderOverview() {
   const pane = document.getElementById('intel-pane');
-  const d = intelCompute();
-  if (!d.clientes.length) { pane.innerHTML = '<div class="card"><div class="intel-empty">Sem vendas registradas ainda.</div></div>'; return; }
+  const ehAdmin = isAdminUser();
+  const d = ehAdmin ? intelCompute() : null;
+  if (d && !d.clientes.length) { pane.innerHTML = '<div class="card"><div class="intel-empty">Sem vendas registradas ainda.</div></div>'; return; }
 
   const hoje = dashboardStartOfDay();
   // Todas as vendas de hoje contam como venda (produto sai do estoque na hora, boleto ou
   // não) — só o dinheiro (valor, ticket médio, lucro) espera o boleto ser marcado como pago.
-  const vendasHojeTodas = dashboardSalesInRange(hoje, hoje);
+  const vendasHojeTodas = ehAdmin ? dashboardSalesInRange(hoje, hoje) : vendasVisiveisAoUsuario().filter(v => { const dt = dashboardDateObj(v.data); return dt && dt.getTime() === hoje.getTime(); });
   const vendasHoje = vendasHojeTodas.filter(saleCountsInRevenue);
   const valorHoje = vendasHoje.reduce((sum, venda) => sum + saleValorRecebidoVenda(venda), 0);
   const ticketHoje = vendasHoje.length ? valorHoje / vendasHoje.length : 0;
@@ -32575,8 +32576,8 @@ function intelRenderOverview() {
   // fica marcada com sua "origem" pra saber em qual array/tabela salvar e onde abrir a
   // venda original (openEditVenda pra cliente final, o modal de lojista pra lojista).
   const vendasParaListasDashboard = [
-    ...state.vendas.map(v => ({ v, origem: 'vendas' })),
-    ...state.vendasLojista.map(v => ({ v, origem: 'vendasLojista' }))
+    ...(ehAdmin ? state.vendas : vendasVisiveisAoUsuario()).map(v => ({ v, origem: 'vendas' })),
+    ...(ehAdmin ? state.vendasLojista : []).map(v => ({ v, origem: 'vendasLojista' }))
   ];
   // Bloco da Visão geral: só LEMBRETE dos boletos em aberto (atrasados primeiro, depois os a vencer). Marcar como pago, multa e juros ficam dentro da venda ("Ver mais").
   const hojeIsoBoleto = isoToday();
@@ -32655,13 +32656,13 @@ function intelRenderOverview() {
           <h2>Vendas do dia</h2>
           <p>Valor faturado e quantidade de vendas registradas hoje.</p>
         </div>
-        <button class="btn btn-small" onclick="dashboardDrill('vendas_hoje')" data-tooltip="Ver apenas as vendas de hoje">Ver vendas</button>
+        ${ehAdmin ? `<button class="btn btn-small" onclick="dashboardDrill('vendas_hoje')" data-tooltip="Ver apenas as vendas de hoje">Ver vendas</button>` : ''}
       </div>
       <div class="dash-hero-value">${fmtBR(valorHoje)}</div>
-      <div class="dash-stat-strip three">
+      <div class="dash-stat-strip ${ehAdmin ? 'three' : 'one'}">
         <div><span>Quantidade</span><strong>${vendasHojeTodas.length.toLocaleString('pt-BR')} venda${vendasHojeTodas.length === 1 ? '' : 's'}</strong></div>
-        <div><span>Ticket médio</span><strong>${fmtBR(ticketHoje)}</strong></div>
-        <div${lucroHojeIncompleto ? ' data-tooltip="Alguma venda de hoje tem produto sem custo cadastrado — o lucro pode estar abaixo do real"' : ''}><span>Lucro líquido${lucroHojeIncompleto ? ' *' : ''}</span><strong>${fmtBR(lucroHoje)}</strong></div>
+        ${!ehAdmin ? '' : `<div><span>Ticket médio</span><strong>${fmtBR(ticketHoje)}</strong></div>
+        <div${lucroHojeIncompleto ? ' data-tooltip="Alguma venda de hoje tem produto sem custo cadastrado — o lucro pode estar abaixo do real"' : ''}><span>Lucro líquido${lucroHojeIncompleto ? ' *' : ''}</span><strong>${fmtBR(lucroHoje)}</strong></div>`}
       </div>
     </div>
     <div class="card" style="margin-bottom:16px;">
@@ -32671,7 +32672,7 @@ function intelRenderOverview() {
       </div>
       ${anotadoVendas.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Data</th><th>Cliente</th><th class="num">Valor total</th><th class="num">Pago</th><th class="num">Saldo devedor</th><th style="width:1%;white-space:nowrap">Ação</th></tr></thead><tbody>${anotadoRowsHtml}</tbody></table></div>` : `<div class="intel-empty">Nenhuma venda anotada pendente.</div>`}
     </div>
-    <div class="card data-card" style="margin-bottom:16px;">
+    ${!ehAdmin ? '' : `<div class="card data-card" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div><div class="card-title">Boletos em aberto</div><div class="card-sub">Lembrete dos boletos atrasados e a vencer, ainda não pagos. Para marcar como pago ou incluir multa e juros, abra a venda.</div></div>
         <div style="display:flex;align-items:center;gap:8px;">
@@ -32681,7 +32682,7 @@ function intelRenderOverview() {
         </div>
       </div>
       ${atrasadosLinhas.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Vencimento</th><th class="num">Valor</th><th style="width:1%;white-space:nowrap">Ação</th></tr></thead><tbody>${boletoRowsHtml}</tbody></table></div>` : `<div class="intel-empty">Nenhum boleto em aberto. 👍</div>`}
-    </div>
+    </div>`}
   `;
   try { lembretesIniciar(); } catch (e) {}
 }
@@ -32916,6 +32917,16 @@ function switchInteligenciaTab(tab) {
 
 function renderInteligencia() {
   if (!document.getElementById('intel-pane')) return;
+  // Usuário comum: só o resumo simples (lembretes, vendas do dia, quantidade, vendas anotadas) — sem abas, filtros, exportação ou relatórios.
+  const modoUsuario = !isAdminUser();
+  ['intel-subtabs', 'intel-period', 'intel-export-btn'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', modoUsuario));
+  if (modoUsuario) {
+    intelActiveTab = 'overview';
+    document.getElementById('relatorios-main')?.classList.add('hidden');
+    document.getElementById('intel-pane')?.classList.remove('hidden');
+    intelRenderOverview();
+    return;
+  }
   var sel = document.getElementById('intel-period');
   if (sel) {
     var ys = intelYears();
@@ -42713,6 +42724,8 @@ body.theme-dark #view-inteligencia .dashboard-date { background: var(--fine-surf
 #view-inteligencia .dash-inline-metrics, #view-inteligencia .dash-stat-strip { display: grid; gap: 6px; margin-top: 6px; }
 #view-inteligencia .dash-inline-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #view-inteligencia .dash-stat-strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#view-inteligencia .dash-stat-strip.one { grid-template-columns: minmax(0, 1fr); }
+#view-inteligencia #intel-subtabs.hidden { display: none !important; }
 #view-inteligencia .dash-inline-metrics > div, #view-inteligencia .dash-stat-strip > div {
   min-height: 36px; padding: 5px 8px; border-radius: 8px; background: var(--fine-soft-2, #FBFCFE); border: 1px solid var(--fine-border, #E7E7E7);
 }
