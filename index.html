@@ -17010,6 +17010,8 @@ async function syncCollectionToSupabase(key, data) {
 
 function queueRemoteSave(key, data) {
   if (!['vendas','vendasLojista','lojistas','clientes','fiscais','produtos'].includes(key)) return;
+  // Lojistas (cadastro e vendas) só o administrador grava; para usuário comum o servidor recusa e aparecia o aviso vermelho à toa.
+  if ((key === 'lojistas' || key === 'vendasLojista') && !isAdminUser()) { gsoSalvouOk(key); return; }
   if (remoteHydrating) { setTimeout(() => queueRemoteSave(key, data), 450); return; }
   activeSaveKeys.add(key);
   remoteSavePending[key] = data;
