@@ -17112,7 +17112,8 @@ async function loadRemoteState() {
     const vendasPendentes = gsoPendentesLocais('crm_vendas', state.vendas, vendasRes.data);
     const lojistaPendentes = gsoPendentesLocais('crm_vendas_lojista', state.vendasLojista, vendasLojistaRes.data);
     if (vendasRes.data.length) state.vendas = vendasRes.data.map(rowToSale);
-    if (vendasLojistaRes.data.length) state.vendasLojista = vendasLojistaRes.data.map(rowToSale);
+    if (!isAdminUser()) state.vendasLojista = [];   // vendas de lojista: só o administrador vê (nem o que sobrou guardado no aparelho)
+    else if (vendasLojistaRes.data.length) state.vendasLojista = vendasLojistaRes.data.map(rowToSale);
     if (vendasRes.data.length && vendasPendentes.length) state.vendas.push(...vendasPendentes);
     if (vendasLojistaRes.data.length && lojistaPendentes.length) state.vendasLojista.push(...lojistaPendentes);
     if (lojistasRes.data.length) state.lojistas = lojistasRes.data.map(rowToLojista);
@@ -17159,6 +17160,7 @@ async function loadRemoteState() {
 // de baixar tudo de novo) e redesenha a tela. Se algo vier estranho, cai no recarregamento completo.
 let gsoRenderTimer = null, gsoIdsAntesVendas = null;
 function gsoAplicarMudancaVenda(chave, tabela, payload) {
+  if (chave === 'vendasLojista' && !isAdminUser()) return;   // usuário comum não recebe aviso nem dado de venda de lojista
   try {
     if (remoteHydrating || !payload || payload.errors) { scheduleRemoteRefresh(); return; }
     const lista = state[chave] || [];
@@ -19576,13 +19578,12 @@ function toggleSidebarCollapsed() {
 }
 
 // Abas liberadas por completo pra qualquer usuária aprovada, mesmo sem ser admin.
-// 'lojista' fica de fora de propósito: ela já tem seu próprio esquema de blur mais
-// fino (deixa lançar venda nova, só borra o histórico) — não precisa do genérico aqui.
+// 'lojista' NÃO está nesta lista: a aba Lojistas (e tudo de lojista) é só do administrador.
 // 'clientes' também é liberada — renderClientes() já esconde os lojistas sozinha
 // pra quem não é admin, então não precisa do blur genérico da view inteira aqui.
 // 'produtos' também é liberada — renderProdutos() já deixa a tabela de preços
 // só-leitura e esconde a gestão de cadastros pra quem não é admin.
-const VIEWS_LIBERADAS_SEM_ADMIN = ['vendas', 'nova', 'perfil', 'lojista', 'clientes', 'produtos', 'recados'];
+const VIEWS_LIBERADAS_SEM_ADMIN = ['vendas', 'nova', 'perfil', 'clientes', 'produtos', 'recados'];
 function aplicarRestricaoAdmin(view) {
   const viewEl = document.getElementById('view-' + view);
   if (!viewEl) return;
