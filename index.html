@@ -38270,6 +38270,7 @@ async function toggleProdutoAtivo(id, novoAtivo) {
 }
 
 function openLabProdutoModal() {
+  if (document.getElementById('lote-form-view')?.classList.contains('hidden')) produtoNovoParaLinha = null;
   document.getElementById('produto-id').value = '';
   document.getElementById('produto-nome').value = '';
   document.getElementById('produto-linha').value = '';
@@ -38282,17 +38283,25 @@ async function salvarProduto() {
   const nome = document.getElementById('produto-nome').value.trim();
   if (!nome) { alert('Preencha o nome do produto.'); return; }
   const client = getSupabaseClient();
-  const { error } = await client.from('gso_produtos_envasados').insert({
+  const existente = state.produtos.find(p => String(p.nome || '').trim().toLowerCase() === nome.toLowerCase());
+  if (existente && !confirm('Já existe um produto chamado "' + existente.nome + '"' + (existente.ativo === false ? ' (desativado)' : '') + '. Cadastrar outro mesmo assim?')) return;
+  const { data: criado, error } = await client.from('gso_produtos_envasados').insert({
     nome,
     linha: document.getElementById('produto-linha').value.trim() || null,
     tamanho: document.getElementById('produto-tamanho').value.trim() || null,
     aroma: document.getElementById('produto-aroma').value.trim() || null,
     ordem: state.produtos.length + 1
-  });
+  }).select('id').maybeSingle();
   if (error) { alert('Erro ao salvar produto: ' + error.message); return; }
   closeModal('modal-lab-produto');
   await loadProdutos();
   renderReceitas();
+  if (produtoNovoParaLinha != null && criado && criado.id && state.loteAtual && state.loteAtual.itens[produtoNovoParaLinha]) {
+    state.loteAtual.itens[produtoNovoParaLinha].produto_envasado_id = criado.id;
+    state.loteAtual.itens[produtoNovoParaLinha].produto_outro_texto = '';
+    renderLoteItens();
+  }
+  produtoNovoParaLinha = null;
 }
 
 // ============ CONTROLE DE LOTE ============
@@ -38351,6 +38360,7 @@ function renderLotesList() {
 function produtoOptionsHtml(selectedId) {
   return `<option value="">Selecione...</option>` +
     state.produtos.filter(p => p.ativo !== false).map(p => `<option value="${p.id}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(p.nome)}</option>`).join('') +
+    `<option value="__novo__">+ Cadastrar produto novo…</option>` +
     `<option value="__outro__">Outro (texto livre)</option>`;
 }
 
@@ -38387,7 +38397,15 @@ function removeLoteItemRow(idx) {
   state.loteAtual.itens.splice(idx, 1);
   renderLoteItens();
 }
+let produtoNovoParaLinha = null;
 function onItemProdutoChange(idx, value) {
+  if (value === '__novo__') {
+    // abre o cadastro de produto; ao salvar, o produto novo já fica escolhido nesta linha do lote
+    produtoNovoParaLinha = idx;
+    renderLoteItens();
+    openLabProdutoModal();
+    return;
+  }
   if (value === '__outro__') {
     state.loteAtual.itens[idx].produto_envasado_id = '';
     state.loteAtual.itens[idx].produto_outro_texto = state.loteAtual.itens[idx].produto_outro_texto || '';
