@@ -28229,10 +28229,18 @@ function reportRenderBarChart(canvasId, emptyId, currentChart, rows, labelFormat
   });
 }
 
-function reportCityFromSale(venda) {
+// Índices por nome (montados uma vez por relatório): antes cada venda varria todos os clientes/fiscais de novo (lento com ~2.000 vendas).
+function reportCityIndex() {
+  const fis = new Map(), cli = new Map();
+  (state.fiscais || []).forEach(f => { const k = nameKey(f.nome); if (!fis.has(k)) fis.set(k, f); });
+  (state.clientes || []).forEach(c => { const k = nameKey(c.nome); if (!cli.has(k)) cli.set(k, c); });
+  return { fis, cli };
+}
+function reportCityFromSale(venda, idx) {
   const key = nameKey(venda.cliente);
-  const fiscal = (state.fiscais || []).find(f => nameKey(f.nome) === key);
-  const cliente = (state.clientes || []).find(c => nameKey(c.nome) === key);
+  const ix = idx || reportCityIndex();
+  const fiscal = ix.fis.get(key);
+  const cliente = ix.cli.get(key);
   const fiscalCity = String(fiscal?.cidade || '').trim();
   const meta = cliente?.metadata || {};
   const clientCity = [meta.cidade, meta.estado].filter(Boolean).join('/');
@@ -28249,8 +28257,12 @@ function reportIsOutsideCanoas(city) {
 
 function reportCityRanking(sales) {
   const map = {};
+  const idx = reportCityIndex();
+  const cache = new Map();   // cada cliente tem a mesma cidade em todas as suas vendas
   sales.forEach(v => {
-    const city = reportCityFromSale(v);
+    const ck = nameKey(v.cliente) + '|' + String(v.cidade || '');
+    let city = cache.get(ck);
+    if (city === undefined) { city = reportCityFromSale(v, idx); cache.set(ck, city); }
     const cityKey = nameKey(city) || 'sem cidade';
     if (!map[cityKey]) map[cityKey] = { cidade: city, vendas: 0, clientes: new Set(), fat: 0, externa: reportIsOutsideCanoas(city) };
     map[cityKey].vendas += 1;
@@ -28284,6 +28296,7 @@ function reportMonthlyProductAroma(sales) {
 }
 
 function renderRelatorios() {
+  try { if (window.Chart) Chart.defaults.animation = false; } catch (e) {}   // sem animação de 1 s: os gráficos aparecem na hora
   normalizeSellerNames();
   if (isAdminUser() && !FIN.carregado && !renderRelatorios._fin) { renderRelatorios._fin = true; loadFinStore().then(() => renderRelatorios()).catch(() => {}); }
 
