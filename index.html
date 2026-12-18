@@ -19806,7 +19806,7 @@ function navTo(view) {
     if (activeTransTab === 'reativacao') renderReativacao();
   }
   if (view === 'mensagens') renderMensagens();
-  if (view === 'inteligencia') renderInteligencia();
+  if (view === 'inteligencia') { try { intelAnaliseAberta = false; } catch (e) {} renderInteligencia(); }
   if (view === 'financeiro') renderFinanceiro();
   if (view === 'recados') renderRecados();
   if (view === 'config') renderConfig();
@@ -32767,9 +32767,11 @@ function intelSegmentosCardsHtml(listaCliAtivos) {
 // ===== Vendas do dia para USUÁRIOS (sem nenhum valor em R$): período, produto mais vendido, quem vendeu mais =====
 let intelUserPeriodo = 'hoje';
 let intelUserVendedor = '';
+let intelAnaliseAberta = false;   // administradores: painel "Análise" começa sempre minimizado
+function intelToggleAnalise() { intelAnaliseAberta = !intelAnaliseAberta; intelRenderOverview(); }
 function intelSetUserPeriodo(p) { intelUserPeriodo = p; intelRenderOverview(); }
 function intelSetUserVendedor(v) { intelUserVendedor = v; intelRenderOverview(); }
-function intelUserSalesCardHtml() {
+function intelUserSalesCardHtml(embutido) {
   const hoje = dashboardStartOfDay();
   const dia = 86400000;
   const periodos = [['hoje', 'Hoje', 'Vendas do dia'], ['semana', '7 dias', 'Vendas da semana'], ['mes', 'Este mês', 'Vendas do mês'], ['ano', 'Este ano', 'Vendas do ano']];
@@ -32822,12 +32824,12 @@ function intelUserSalesCardHtml() {
   const mostrarData = per[0] !== 'hoje';
   const tabela = ordenadas.length ? `<div class="us-tabela-wrap"><table class="intel-table stack-table"><thead><tr><th>Nº</th>${mostrarData ? '<th>Data</th>' : ''}<th>Cliente</th><th>Produto</th><th>Vendedor</th></tr></thead><tbody>${ordenadas.slice(0, LIMITE).map(v => `<tr><td class="stack-title">${escapeHtml(String(v.numeroVenda || '—'))}</td>${mostrarData ? `<td class="intel-muted" data-label="Data">${fmtDate(v.data)}</td>` : ''}<td data-label="Cliente">${escapeHtml(v.cliente || '—')}</td><td class="intel-muted" data-label="Produto">${escapeHtml(v.produto || '—')}</td><td class="intel-muted" data-label="Vendedor">${escapeHtml(v.vendedor || '—')}</td></tr>`).join('')}</tbody></table></div>${ordenadas.length > LIMITE ? `<div class="us-mais">Mostrando as ${LIMITE} mais recentes de ${ordenadas.length} vendas.</div>` : ''}` : `<div class="us-vazio" style="margin-top:12px;">Nenhuma venda registrada ${per[0] === 'hoje' ? 'hoje ainda' : 'neste período'}.</div>`;
   const topP = rp[0], topV = rv[0];
-  return `<div class="card dash-exec-card us-card" style="margin-bottom:16px;">
+  return `<div class="${embutido ? 'us-card us-emb' : 'card dash-exec-card us-card'}"${embutido ? '' : ' style="margin-bottom:16px;"'}>
     <div class="us-topo">
-      <div>
+      ${embutido ? `<div class="us-titulo-emb">Análise · ${per[2].toLowerCase()}</div>` : `<div>
         <span class="dash-eyebrow">${per[0] === 'hoje' ? 'Hoje' : per[1]}</span>
         <h2 class="us-titulo">${per[2]}</h2>
-      </div>
+      </div>`}
       <div class="us-filtros">
         <div class="us-chips">${periodos.map(x => `<button type="button" class="us-chip${x[0] === per[0] ? ' on' : ''}" onclick="intelSetUserPeriodo('${x[0]}')">${x[1]}</button>`).join('')}</div>
         <select class="us-select" onchange="intelSetUserVendedor(this.value)" aria-label="Filtrar por vendedor"><option value="">Todos os vendedores</option>${vendedores.map(n => `<option value="${escapeHtml(n)}"${n === intelUserVendedor ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>
@@ -32953,7 +32955,7 @@ function intelRenderOverview() {
           <h2>Vendas do dia</h2>
           <p>${ehAdmin ? 'Valor faturado e quantidade de vendas registradas hoje.' : 'Quantidade e lista das vendas registradas hoje.'}</p>
         </div>
-        ${ehAdmin ? `<button class="btn btn-small" onclick="dashboardDrill('vendas_hoje')" data-tooltip="Ver apenas as vendas de hoje">Ver vendas</button>` : ''}
+        ${ehAdmin ? `<div style="display:flex;gap:6px;align-items:center;flex:none;"><button class="btn btn-small" onclick="intelToggleAnalise()" data-tooltip="Análise das vendas: produto mais vendido, quem vendeu mais, por período" aria-expanded="${intelAnaliseAberta}">Análise ${intelAnaliseAberta ? '▴' : '▾'}</button><button class="btn btn-small" onclick="dashboardDrill('vendas_hoje')" data-tooltip="Ver apenas as vendas de hoje">Ver vendas</button></div>` : ''}
       </div>
       ${ehAdmin ? `<div class="dash-hero-value">${fmtBR(valorHoje)}</div>` : ''}
       <div class="dash-stat-strip ${ehAdmin ? 'three' : 'one'}">
@@ -32961,6 +32963,7 @@ function intelRenderOverview() {
         ${!ehAdmin ? '' : `<div><span>Ticket médio</span><strong>${fmtBR(ticketHoje)}</strong></div>
         <div${lucroHojeIncompleto ? ' data-tooltip="Alguma venda de hoje tem produto sem custo cadastrado — o lucro pode estar abaixo do real"' : ''}><span>Lucro líquido${lucroHojeIncompleto ? ' *' : ''}</span><strong>${fmtBR(lucroHoje)}</strong></div>`}
       </div>
+      ${ehAdmin && intelAnaliseAberta ? intelUserSalesCardHtml(true) : ''}
       ${ehAdmin ? '' : (vendasHojeTodas.length ? `<div style="margin-top:14px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Nº</th><th>Cliente</th><th>Produto</th><th>Vendedor</th></tr></thead><tbody>${vendasHojeTodas.slice().sort((a, b) => (Number(b.numeroVenda) || 0) - (Number(a.numeroVenda) || 0)).map(v => `<tr><td class="stack-title">${escapeHtml(String(v.numeroVenda || '—'))}</td><td data-label="Cliente">${escapeHtml(v.cliente || '—')}</td><td class="intel-muted" data-label="Produto">${escapeHtml(v.produto || '—')}</td><td class="intel-muted" data-label="Vendedor">${escapeHtml(v.vendedor || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="intel-empty" style="margin-top:12px;">Nenhuma venda registrada hoje ainda.</div>')}
     </div>`}
     <div class="card" style="margin-bottom:16px;">
@@ -33210,6 +33213,7 @@ function openClienteDrawer(nome) {
 
 function switchInteligenciaTab(tab) {
   intelActiveTab = tab;
+  intelAnaliseAberta = false;
   document.querySelectorAll('#view-inteligencia .subtab').forEach(s => s.classList.toggle('active', s.dataset.intelTab === tab));
   renderInteligencia();
 }
@@ -43052,6 +43056,8 @@ body.theme-dark #view-inteligencia .dashboard-date { background: var(--fine-surf
 /* Vendas do dia (usuários): período, destaques e rankings — sem valores em R$ */
 #view-inteligencia .us-card { padding: 16px 18px; gap: 14px; }
 #view-inteligencia .us-topo { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+#view-inteligencia .us-emb { margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px dashed var(--fine-border, #D8D8D8); display: flex; flex-direction: column; gap: 12px; }
+#view-inteligencia .us-titulo-emb { font-size: 13px; font-weight: 800; color: var(--fine-text, #282828); }
 #view-inteligencia .us-titulo { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--fine-text, #282828); }
 #view-inteligencia .us-filtros { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #view-inteligencia .us-chips { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--fine-soft-2, #F2F3F5); border: 1px solid var(--fine-border, #E7E7E7); }
