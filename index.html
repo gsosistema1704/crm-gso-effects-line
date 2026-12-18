@@ -11952,8 +11952,9 @@ body.gso-modo-usuario #gso-compra-fab, body.gso-modo-usuario #gso-encaixotar-fab
 .gso-topo-acoes .gso-topo-btn svg { flex: none; }
 /* Bloco da data: mesma altura e mesmo acabamento dos botões Novo cliente / Nova venda */
 .gso-topo-acoes .gso-topo-btn svg { width: 15px; height: 15px; }
-.gso-topo-acoes .dashboard-date { display: inline-flex !important; align-items: center; justify-content: center; height: 32px; margin: 0 !important; padding: 0 18px !important; border-radius: 12px !important; border: 1.5px solid var(--border-strong, #C9C6BC) !important; background: var(--card, #fff) !important; color: var(--text, #191919) !important; box-shadow: 0 2px 8px rgba(0,0,0,.08) !important; backdrop-filter: none !important; font-size: 14px !important; font-weight: 700 !important; white-space: nowrap; pointer-events: auto; box-sizing: border-box; }
-.gso-topo-acoes .dashboard-date .dashboard-date-text { color: inherit !important; font-size: 14px; font-weight: 700; }
+.gso-topo-acoes .dashboard-date { display: inline-flex !important; align-items: center; justify-content: center; height: 32px; margin: 0 !important; padding: 0 18px !important; border-radius: 12px !important; border: 1.5px solid var(--border-strong, #C9C6BC) !important; background: var(--card, #fff) !important; color: var(--text, #191919) !important; box-shadow: 0 2px 8px rgba(0,0,0,.08) !important; backdrop-filter: none !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; white-space: nowrap; pointer-events: auto; box-sizing: border-box; }
+.gso-topo-acoes .dashboard-date .dashboard-date-text { color: inherit !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; }
+.gso-topo-acoes .gso-topo-btn, .gso-topo-acoes .gso-topo-btn span { font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; }
 body.theme-dark .gso-topo-acoes .dashboard-date { background: #2a2a2a !important; color: #f2f2f2 !important; border-color: #555 !important; }
 .gso-topo-acoes #gso-topo-cliente { background: var(--card, #fff); color: var(--text, #191919); border: 1.5px solid var(--border-strong, #C9C6BC); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .gso-topo-acoes #gso-topo-cliente:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,.14); border-color: var(--text, #191919); }
@@ -11961,7 +11962,18 @@ body.theme-dark .gso-topo-acoes .dashboard-date { background: #2a2a2a !important
 body.theme-dark .gso-topo-acoes #gso-topo-cliente { background: #2a2a2a; color: #f2f2f2; border-color: #555; }
 .gso-dup-topo, .btn-nova-venda { display: none !important; }
 .gso-topo-acoes .btn-nova-venda { display: inline-flex !important; }
-@media (max-width: 900px) { .gso-topo-acoes { justify-content: stretch; flex-wrap: wrap; } .gso-topo-acoes .dashboard-date { flex: 1 1 100%; height: 25px; padding: 0 10px !important; border-radius: 8px !important; font-size: 11.5px !important; } .gso-topo-acoes .dashboard-date .dashboard-date-text { font-size: 11.5px; } .gso-topo-acoes .gso-topo-btn { flex: 1 1 0; height: 25px; min-height: 0 !important; max-height: 25px; box-sizing: border-box; line-height: 1; font-size: 12px; padding: 0 8px; gap: 4px; border-radius: 8px; font-size: 11.5px; } .gso-topo-acoes .gso-topo-btn svg { width: 12px; height: 12px; } }
+/* Computador: título da aba (ex.: Visão geral) + texto de apoio ficam na MESMA linha dos blocos de data / Novo cliente / Nova venda */
+@media (min-width: 901px) {
+  .gso-topo-acoes.gso-topo-sobreposto { height: 32px; padding: 0; margin: 0 0 -32px; }
+  .gso-topo-sobreposto ~ [id^="view-"]:not(.hidden) > .header:first-child { flex-wrap: wrap; align-items: center; row-gap: 0; min-height: 32px; margin-top: 0 !important; margin-bottom: 14px !important; padding-top: 0 !important; }
+  .gso-topo-sobreposto ~ [id^="view-"]:not(.hidden) > .header:first-child > div:first-child { flex: 0 1 auto; min-width: 0; max-width: calc(100% - var(--gso-topo-w, 600px) - 16px); display: flex; align-items: center; gap: 12px; height: 32px; overflow: hidden; }
+  .gso-topo-sobreposto ~ [id^="view-"]:not(.hidden) > .header:first-child .h-title { font-size: 20px; line-height: 32px; margin: 0; white-space: nowrap; flex: none; }
+  .gso-topo-sobreposto ~ [id^="view-"]:not(.hidden) > .header:first-child .h-title::after { display: none !important; }
+  .gso-topo-sobreposto ~ [id^="view-"]:not(.hidden) > .header:first-child .h-sub { margin: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .gso-topo-sobreposto ~ [id^="view-"]:not(.hidden) > .header:first-child > .h-actions { flex: 1 0 100%; justify-content: flex-end; margin-top: 0; }
+  .gso-topo-sobreposto ~ [id^="view-"]:not(.hidden) > .header:first-child > .h-actions:has(> *:not(.hidden):not(.gso-dup-topo):not(.btn-nova-venda)) { margin-top: 10px; }
+}
+@media (max-width: 900px) { .gso-topo-acoes .gso-topo-btn, .gso-topo-acoes .gso-topo-btn span, .gso-topo-acoes .dashboard-date, .gso-topo-acoes .dashboard-date .dashboard-date-text { font-size: 11.5px !important; } .gso-topo-acoes { justify-content: stretch; flex-wrap: wrap; } .gso-topo-acoes .dashboard-date { flex: 1 1 100%; height: 25px; padding: 0 10px !important; border-radius: 8px !important; font-size: 11.5px !important; } .gso-topo-acoes .dashboard-date .dashboard-date-text { font-size: 11.5px; } .gso-topo-acoes .gso-topo-btn { flex: 1 1 0; height: 25px; min-height: 0 !important; max-height: 25px; box-sizing: border-box; line-height: 1; font-size: 12px; padding: 0 8px; gap: 4px; border-radius: 8px; font-size: 11.5px; } .gso-topo-acoes .gso-topo-btn svg { width: 12px; height: 12px; } }
 body:has(#login-page:not(.hidden)) .gso-topo-acoes { display: none; }
 @media (max-width: 640px) { body:has(.modal-bg.show) #gso-fab-row { display: none !important; } }
 #modal-compra .cmp-ver { margin-right: auto; }
@@ -19730,9 +19742,23 @@ function gsoAtualizarTopoAcoes(view) {
   gsoTopoModoLojista = (view === 'lojista');
   const c = document.getElementById('gso-topo-cliente'), v = document.getElementById('gso-topo-venda');
   if (!c || !v) return;
+  // Se a aba começa com título (ex.: Visão geral), o título sobe para a mesma linha dos blocos do topo (só no computador)
+  const barra = document.getElementById('gso-topo-acoes');
+  const primeiro = document.querySelector('#view-' + view + ' > :first-child');
+  if (barra) barra.classList.toggle('gso-topo-sobreposto', !!(primeiro && primeiro.classList.contains('header') && primeiro.querySelector('.h-title')));
+  gsoMedirTopo();
   c.querySelector('span').textContent = gsoTopoModoLojista ? 'Novo lojista' : 'Novo cliente';
   v.querySelector('span').textContent = gsoTopoModoLojista ? 'Nova venda lojista' : 'Nova venda';
 }
+// Largura ocupada pelos blocos do topo (data + botões): o título da aba usa só o espaço que sobra à esquerda
+function gsoMedirTopo() {
+  const kids = [...document.querySelectorAll('#gso-topo-acoes > *')].filter(e => e.offsetWidth);
+  if (!kids.length) return;
+  const w = Math.ceil(kids[kids.length - 1].getBoundingClientRect().right - kids[0].getBoundingClientRect().left);
+  document.documentElement.style.setProperty('--gso-topo-w', w + 'px');
+}
+window.addEventListener('resize', () => { try { gsoMedirTopo(); } catch (e) {} });
+setInterval(() => { try { gsoMedirTopo(); } catch (e) {} }, 1500);
 function gsoTopoNovoCliente() { if (gsoTopoModoLojista) openLojistaCadastroModal(); else openClienteModal(); }
 function gsoTopoNovaVenda() { if (gsoTopoModoLojista) openVendaLojistaModal(); else navTo('nova'); }
 function navTo(view) {
