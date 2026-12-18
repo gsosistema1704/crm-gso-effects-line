@@ -16609,7 +16609,8 @@ function saleToRow(v) {
       semBaixaEstoque: Boolean(v.semBaixaEstoque) || undefined,
       doAlexandre: Boolean(v.doAlexandre) || undefined,
       pecasBaixadas: (Array.isArray(v.pecasBaixadas) && v.pecasBaixadas.length) ? v.pecasBaixadas : undefined,
-      numeroAnterior: v.numeroAnterior || undefined
+      numeroAnterior: v.numeroAnterior || undefined,
+      alerta: Boolean(v.alerta) || undefined
     }
   };
 }
@@ -16655,7 +16656,8 @@ function rowToSale(r) {
     semBaixaEstoque: Boolean(r.metadata?.semBaixaEstoque),
     doAlexandre: Boolean(r.metadata?.doAlexandre),
     pecasBaixadas: Array.isArray(r.metadata?.pecasBaixadas) ? r.metadata.pecasBaixadas : null,
-    numeroAnterior: r.metadata?.numeroAnterior || null
+    numeroAnterior: r.metadata?.numeroAnterior || null,
+    alerta: Boolean(r.metadata?.alerta)
   };
 }
 
@@ -23533,7 +23535,7 @@ function renderVendas() {
       </div>
       ${nfWaBtn}`;
     return `
-      <tr onclick="gsoToggleMobileCard(event, this)">
+      <tr class="${r.alerta ? 'venda-alerta' : ''}" onclick="gsoToggleMobileCard(event, this)">
         <td data-label="Data" data-preview="1"${saleCellClass(r, ['data'])}><div class="venda-data-cell"><div class="venda-numero-linha">nº ${r.numeroVenda || '—'}${lembreteSino(r.id)}</div><div>${typeof gsoDateCell==='function'?gsoDateCell(r.data):fmtDate(r.data)}</div></div></td>
         <td data-label="Cliente" data-preview="1"${saleCellClass(r, ['cliente'])}>${r.revisaoCliente ? `<span class="revisao-dot gso-has-tip" data-tip="Cliente ambíguo — precisa revisar em Ver mais"></span> ` : ''}<span class="cliente-link" onclick="event.stopPropagation(); openClienteModal(${attrJsString(r.cliente)})" data-tip="Abrir o cadastro completo do cliente">${r.cliente}</span></td>
         <td data-label="Produto"${saleCellClass(r, ['produto','tamanho'])}>${r.produto}</td>
@@ -23547,6 +23549,7 @@ function renderVendas() {
           <div class="row-actions">
             <button class="btn btn-small" onclick="openEditVenda('${r.id}')">Editar</button>
             <div class="row-actions-pair">
+              <button class="btn btn-small btn-alerta-venda${r.alerta ? ' on' : ''}" onclick="event.stopPropagation(); alternarAlertaVenda('${r.id}')" data-tip="${r.alerta ? 'Tirar o alerta desta venda' : 'Marcar esta venda em alerta (linha vermelha)'}" aria-label="Alerta da venda"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></button>
               <button class="btn btn-small btn-recado-venda" onclick="criarRecadoDaVenda('${r.id}')" data-tip="Criar recado sobre esta venda" aria-label="Criar recado sobre esta venda">R</button>
               <button class="btn btn-small btn-danger" onclick="excluirVenda('${r.id}')" data-tip="Apagar venda" aria-label="Apagar venda">${trashIconSvg()}</button>
             </div>
@@ -24313,7 +24316,7 @@ function renderVendasLojista() {
       </div>
       ${nfWaBtn}`;
     return `
-      <tr onclick="gsoToggleMobileCard(event, this)">
+      <tr class="${r.alerta ? 'venda-alerta' : ''}" onclick="gsoToggleMobileCard(event, this)">
         <td data-label="Data" data-preview="1"><div class="venda-data-cell"><div class="venda-numero-linha">nº ${r.numeroVenda || '—'}${lembreteSino(r.id)}</div><div>${typeof gsoDateCell==='function'?gsoDateCell(r.data):fmtDate(r.data)}</div></div></td>
         <td data-label="Lojista" data-preview="1">${escapeHtml(r.cliente || '')}</td>
         <td data-label="Produto">${escapeHtml(r.produto || '')}</td>
@@ -24327,6 +24330,7 @@ function renderVendasLojista() {
           <div class="row-actions">
             <button class="btn btn-small" onclick="openVendaLojistaModal('${r.id}')">Editar</button>
             <div class="row-actions-pair">
+              <button class="btn btn-small btn-alerta-venda${r.alerta ? ' on' : ''}" onclick="event.stopPropagation(); alternarAlertaVenda('${r.id}')" data-tip="${r.alerta ? 'Tirar o alerta desta venda' : 'Marcar esta venda em alerta (linha vermelha)'}" aria-label="Alerta da venda"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></button>
               <button class="btn btn-small btn-danger" onclick="excluirVendaLojista('${r.id}')" data-tip="Apagar venda" aria-label="Apagar venda">${trashIconSvg()}</button>
             </div>
             <button class="btn btn-small" onclick="verMaisVenda('${r.id}')">Ver mais</button>
@@ -24811,6 +24815,24 @@ async function saveSalePdf(venda, file, kind) {
 // silenciosamente (fica só na fila), deixando o campo vermelho por um tempo ou até perdendo
 // o número digitado quando os dados do servidor chegam por cima do que ainda não foi salvo.
 // Re-renderiza a lista IMEDIATAMENTE com o valor local, sem esperar a rede.
+// Deixa a venda em ALERTA: a linha inteira fica vermelho claro (igual ao "Emitir NF!"). Clicar de novo tira o alerta.
+async function alternarAlertaVenda(id) {
+  const venda = findVendaAny(id);
+  if (!venda) return;
+  venda.alerta = !venda.alerta;
+  STORE.save(vendaColKey(venda), state[vendaColKey(venda)]);
+  vendaRerender(venda);
+  try {
+    const client = getSupabaseClient();
+    const session = await getSupabaseSession();
+    if (!client || !session) return;
+    const row = saleToRow(venda);
+    const { error } = await client.from(vendaColKey(venda) === 'vendasLojista' ? 'crm_vendas_lojista' : 'crm_vendas').update({ metadata: row.metadata }).eq('id', id);
+    if (error) throw error;
+  } catch (err) {
+    console.warn('Não consegui gravar o alerta no Supabase agora (vai tentar de novo na próxima sincronização):', err);
+  }
+}
 async function salvarNfNumeroInline(id, valor) {
   const venda = findVendaAny(id);
   if (!venda) return;
@@ -42970,6 +42992,14 @@ body.theme-dark .btn-recado-venda:hover { background:rgba(224,184,96,.26) !impor
 .nf-inline-input { width: 74px; min-width: 0; padding: 5px 7px; font-size: 12px; border-radius: 6px; }
 #view-vendas .nf-inline-input.nf-inline-alert { border: 1.5px solid #F0C5C3 !important; background: #FBE8E8 !important; font-weight: 700 !important; }
 #view-vendas .nf-inline-input.nf-inline-alert, #view-vendas .nf-inline-input.nf-inline-alert::placeholder { color: #B0322F !important; }
+/* Venda em alerta: linha inteira vermelho claro (mesmo tom do "Emitir NF!") */
+tr.venda-alerta > td { background: #FBE8E8 !important; }
+tr.venda-alerta > td:first-child { box-shadow: inset 4px 0 0 #D86C6C; }
+tr.venda-alerta:hover > td { background: #F8DADA !important; }
+body.theme-dark tr.venda-alerta > td { background: rgba(216,108,108,.20) !important; }
+body.theme-dark tr.venda-alerta:hover > td { background: rgba(216,108,108,.28) !important; }
+.btn-alerta-venda { display: inline-flex; align-items: center; justify-content: center; }
+.btn-alerta-venda.on { background: #D86C6C !important; border-color: #D86C6C !important; color: #fff !important; }
 body.theme-dark #view-vendas .nf-inline-input.nf-inline-alert { border-color: rgba(216,108,108,.44) !important; background: rgba(216,108,108,.18) !important; }
 body.theme-dark #view-vendas .nf-inline-input.nf-inline-alert, body.theme-dark #view-vendas .nf-inline-input.nf-inline-alert::placeholder { color: #E89A9A !important; }
 
