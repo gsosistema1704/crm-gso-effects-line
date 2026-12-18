@@ -11948,13 +11948,14 @@ body.gso-modo-usuario #gso-compra-fab, body.gso-modo-usuario #gso-encaixotar-fab
 .gso-topo-acoes .btn { pointer-events: auto; }
 .gso-topo-acoes .gso-topo-btn { display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: 12px; font-size: 14px; font-weight: 700; letter-spacing: .01em; white-space: nowrap; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, background .15s ease; }
 .gso-topo-acoes .gso-topo-btn svg { flex: none; }
+.gso-topo-data { align-self: center; margin-right: 6px; padding: 0 4px; font-size: 13.5px; font-weight: 600; color: var(--text-2, #6b6b6b); white-space: nowrap; pointer-events: auto; }
 .gso-topo-acoes #gso-topo-cliente { background: var(--card, #fff); color: var(--text, #191919); border: 1.5px solid var(--border-strong, #C9C6BC); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .gso-topo-acoes #gso-topo-cliente:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,.14); border-color: var(--text, #191919); }
 .gso-topo-acoes #gso-topo-venda:active, .gso-topo-acoes #gso-topo-cliente:active { transform: translateY(0) scale(.98); }
 body.theme-dark .gso-topo-acoes #gso-topo-cliente { background: #2a2a2a; color: #f2f2f2; border-color: #555; }
 .gso-dup-topo, .btn-nova-venda { display: none !important; }
 .gso-topo-acoes .btn-nova-venda { display: inline-flex !important; }
-@media (max-width: 900px) { .gso-topo-acoes { justify-content: stretch; } .gso-topo-acoes .gso-topo-btn { flex: 1 1 0; height: 44px; font-size: 13px; padding: 0 8px; gap: 6px; } }
+@media (max-width: 900px) { .gso-topo-acoes { justify-content: stretch; flex-wrap: wrap; } .gso-topo-data { flex: 1 1 100%; margin: 0; text-align: right; font-size: 12.5px; } .gso-topo-acoes .gso-topo-btn { flex: 1 1 0; height: 44px; font-size: 13px; padding: 0 8px; gap: 6px; } }
 body:has(#login-page:not(.hidden)) .gso-topo-acoes { display: none; }
 @media (max-width: 640px) { body:has(.modal-bg.show) #gso-fab-row { display: none !important; } }
 #modal-compra .cmp-ver { margin-right: auto; }
@@ -12636,6 +12637,7 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
   <main class="main">
     <button class="menu-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
     <div id="gso-topo-acoes" class="gso-topo-acoes">
+      <div class="gso-topo-data" id="gso-topo-data" title="Data de hoje"></div>
       <button type="button" class="btn gso-topo-btn" id="gso-topo-cliente" onclick="gsoTopoNovoCliente()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.6-3.6 3.3-5.6 6.5-5.6s5.9 2 6.5 5.6"/><path d="M19 7v6M16 10h6"/></svg><span>Novo cliente</span></button>
       <button type="button" class="btn btn-primary btn-nova-venda gso-topo-btn" id="gso-topo-venda" onclick="gsoTopoNovaVenda()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h3l2.2 11h10.6l2-8H6.3"/></svg><span>Nova venda</span></button>
     </div>
@@ -19726,6 +19728,16 @@ function gsoAtualizarTopoAcoes(view) {
   c.querySelector('span').textContent = gsoTopoModoLojista ? 'Novo lojista' : 'Novo cliente';
   v.querySelector('span').textContent = gsoTopoModoLojista ? 'Nova venda lojista' : 'Nova venda';
 }
+// Data de hoje ao lado dos botões (ex.: "Sexta-feira, 18 de dezembro de 2026")
+function gsoAtualizarDataTopo() {
+  const el = document.getElementById('gso-topo-data');
+  if (!el) return;
+  const hojeD = new Date();
+  let txt = hojeD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  txt = txt.charAt(0).toUpperCase() + txt.slice(1);
+  if (el.textContent !== txt) el.textContent = txt;
+}
+setInterval(gsoAtualizarDataTopo, 60000);
 function gsoTopoNovoCliente() { if (gsoTopoModoLojista) openLojistaCadastroModal(); else openClienteModal(); }
 function gsoTopoNovaVenda() { if (gsoTopoModoLojista) openVendaLojistaModal(); else navTo('nova'); }
 function navTo(view) {
@@ -19736,6 +19748,7 @@ function navTo(view) {
   });
   aplicarRestricaoAdmin(view);
   gsoAtualizarTopoAcoes(view);
+  gsoAtualizarDataTopo();
   document.querySelectorAll('.nav-item').forEach(el => {
     el.classList.toggle('active', el.dataset.view === view);
   });
