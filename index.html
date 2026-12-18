@@ -11941,6 +11941,8 @@ body.theme-dark .fx-rapido-ok { color: #86D9A6; }
 body:has(#modal-compra.show) #gso-fab-row { display: none !important; }
 /* Botões flutuantes só aparecem depois de entrar com a senha (nunca na tela de login) */
 body:has(#login-page:not(.hidden)) #gso-fab-row { display: none !important; }
+/* Usuários comuns não veem o carrinho azul (compras) nem a caixa verde (encaixotar): só a administração */
+body.gso-modo-usuario #gso-compra-fab, body.gso-modo-usuario #gso-encaixotar-fab { display: none !important; }
 @media (max-width: 640px) { body:has(.modal-bg.show) #gso-fab-row { display: none !important; } }
 #modal-compra .cmp-ver { margin-right: auto; }
 .cmp-erro { color: #B0322F; font-size: 13px; min-height: 0; margin-top: 8px; }
@@ -14155,6 +14157,7 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
           <div class="profile-avatar" id="profile-avatar">L</div>
           <div>
             <button class="btn" onclick="document.getElementById('photo-input').click()">Alterar Foto</button>
+            <button class="btn btn-soft" onclick="removerFotoPerfil()">Remover foto</button>
             <input type="file" id="photo-input" accept="image/jpeg,image/png" style="display:none;" onchange="changePhoto(event)">
             <div class="profile-photo-info">JPG, PNG, até 15MB</div>
           </div>
@@ -16802,9 +16805,25 @@ function isAccessApprover() {
   return email === 'luisa1909@icloud.com';
 }
 
+// O perfil guardado no aparelho (gso_user) é de UMA pessoa só. Se outra pessoa entra no mesmo aparelho,
+// ela NÃO pode herdar a foto (nem o nome) de quem usou antes — começa limpa e puxa a própria foto do servidor.
+function gsoGarantirPerfilDoUsuarioLogado(session) {
+  const emailSessao = String(session?.user?.email || '').trim().toLowerCase();
+  if (!emailSessao) return;
+  const emailGuardado = String(state.user?.email || '').trim().toLowerCase();
+  if (emailGuardado === emailSessao) return;
+  state.user = {
+    nome: session.user.user_metadata?.nome || emailSessao.split('@')[0] || 'Usuário',
+    email: session.user.email,
+    foto: null
+  };
+  try { localStorage.setItem('gso_user', JSON.stringify(state.user)); } catch (e) {}
+}
+
 async function ensureCurrentUsuario(session) {
   const client = getSupabaseClient();
   if (!client || !session?.user) return null;
+  gsoGarantirPerfilDoUsuarioLogado(session);
   const email = session.user.email || state.user.email || '';
   const profileName = session.user.user_metadata?.nome || state.user.nome || email.split('@')[0] || 'Usuário';
   const owner = isOwnerEmail(email);
@@ -17149,6 +17168,7 @@ async function loadRemoteState() {
     });
 
     remoteHydrating = true;
+    gsoGarantirPerfilDoUsuarioLogado(session);
     if (profileRes.data) {
       state.user.nome = profileRes.data.nome || state.user.nome;
       state.user.email = profileRes.data.email || session.user.email || state.user.email;
@@ -19595,6 +19615,8 @@ async function logout() {
   }
   gsoClearSession();
   try { localStorage.removeItem('gso_remember_me'); } catch (e) {}
+  try { localStorage.removeItem('gso_user'); } catch (e) {}   // a foto/nome do perfil não ficam no aparelho para a próxima pessoa
+  state.user = { nome: '', email: '', foto: null };
   state.session = null;
   setSyncStatus('offline', 'Desconectado');
   document.getElementById('app').classList.add('hidden');
@@ -19660,6 +19682,7 @@ function aplicarRestricaoAdmin(view) {
 // Pra quem não é admin, as abas restritas nem aparecem no menu e nem são
 // alcançáveis por navegação direta — cai direto em Vendas, sem aviso de bloqueio.
 function applyAdminNavVisibility() {
+  document.body.classList.toggle('gso-modo-usuario', !isAdminUser());
   const admin = isAdminUser();
   document.querySelectorAll('.nav-item[data-view]').forEach(el => {
     const restrita = !VIEWS_LIBERADAS_SEM_ADMIN.includes(el.dataset.view);
@@ -29813,13 +29836,12 @@ function updateAvatars() {
   document.getElementById('sb-name').textContent = (state.user.nome || '').split(' ')[0] || 'Usuário';
 }
 
-function imageFileToAvatarDataUrl(file) {
+function imageFileToAvatarDataUrl(file, maxSize = 900) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxSize = 900;
         const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
         const width = Math.max(1, Math.round(img.width * scale));
         const height = Math.max(1, Math.round(img.height * scale));
@@ -29838,15 +29860,34 @@ function imageFileToAvatarDataUrl(file) {
   });
 }
 
+// Grava a foto só no perfil de QUEM está logado (crm_profiles e crm_usuarios, usada nos Recados).
+async function gsoSalvarFotoPerfilNoServidor() {
+  const client = getSupabaseClient();
+  const session = await getSupabaseSession();
+  if (!client || !session?.user) return;
+  const foto = state.user.foto || null;
+  const r1 = await client.from('crm_profiles').upsert({ id: session.user.id, email: session.user.email, nome: state.user.nome || session.user.email.split('@')[0], foto }, { onConflict: 'id' });
+  const r2 = await client.from('crm_usuarios').update({ avatar_url: foto }).eq('id', session.user.id);
+  if (r1.error || r2.error) alert('A foto ficou só neste aparelho: não consegui gravar no servidor (' + ((r1.error || r2.error).message || 'erro') + ').');
+}
+async function removerFotoPerfil() {
+  if (!state.user.foto) return;
+  if (!confirm('Remover a sua foto de perfil?')) return;
+  state.user.foto = null;
+  STORE.save('user', state.user);
+  updateAvatars();
+  try { await gsoSalvarFotoPerfilNoServidor(); } catch (e) { console.warn(e); }
+}
 async function changePhoto(ev) {
   const file = ev.target.files[0];
   if (!file) return;
   if (!file.type.startsWith('image/')) { alert('Escolha uma imagem JPG ou PNG.'); return; }
   if (file.size > 15 * 1024 * 1024) { alert('Arquivo muito grande (máx 15MB).'); return; }
   try {
-    state.user.foto = await imageFileToAvatarDataUrl(file);
+    state.user.foto = await imageFileToAvatarDataUrl(file, 320);   // 320 px basta para foto de perfil (~20 KB) e deixa o sistema leve
     STORE.save('user', state.user);
     updateAvatars();
+    await gsoSalvarFotoPerfilNoServidor();
   } catch (err) {
     alert(err.message || 'Não consegui salvar essa foto.');
   } finally {
