@@ -11943,6 +11943,13 @@ body:has(#modal-compra.show) #gso-fab-row { display: none !important; }
 body:has(#login-page:not(.hidden)) #gso-fab-row { display: none !important; }
 /* Usuários comuns não veem o carrinho azul (compras) nem a caixa verde (encaixotar): só a administração */
 body.gso-modo-usuario #gso-compra-fab, body.gso-modo-usuario #gso-encaixotar-fab { display: none !important; }
+/* Barra fixa no topo: + Novo cliente e + Nova venda sempre à vista (na aba Lojistas vira + Novo lojista e + Nova venda lojista) */
+.gso-topo-acoes { position: sticky; top: 0; z-index: 60; display: flex; justify-content: flex-end; gap: 8px; padding: 0 0 10px; margin: 0 0 6px; pointer-events: none; }
+.gso-topo-acoes .btn { pointer-events: auto; box-shadow: 0 2px 8px rgba(0,0,0,.10); }
+.gso-dup-topo, .btn-nova-venda { display: none !important; }
+.gso-topo-acoes .btn-nova-venda { display: inline-flex !important; }
+@media (max-width: 900px) { .gso-topo-acoes { justify-content: stretch; } .gso-topo-acoes .btn { flex: 1 1 0; font-size: 13px; padding: 9px 8px; } }
+body:has(#login-page:not(.hidden)) .gso-topo-acoes { display: none; }
 @media (max-width: 640px) { body:has(.modal-bg.show) #gso-fab-row { display: none !important; } }
 #modal-compra .cmp-ver { margin-right: auto; }
 .cmp-erro { color: #B0322F; font-size: 13px; min-height: 0; margin-top: 8px; }
@@ -12622,6 +12629,10 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
 
   <main class="main">
     <button class="menu-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+    <div id="gso-topo-acoes" class="gso-topo-acoes">
+      <button type="button" class="btn" id="gso-topo-cliente" onclick="gsoTopoNovoCliente()">+ Novo cliente</button>
+      <button type="button" class="btn btn-primary btn-nova-venda" id="gso-topo-venda" onclick="gsoTopoNovaVenda()">+ Nova venda</button>
+    </div>
 
     <!-- ============ VENDAS ============ -->
     <div id="view-vendas" class="hidden">
@@ -12631,8 +12642,8 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
           <div class="h-sub"><span id="vendas-count">0</span> pedidos registrados</div>
         </div>
         <div class="h-actions">
-          <button class="btn" onclick="openClienteModal()">+ Novo cliente</button>
-          <button class="btn btn-primary btn-nova-venda" onclick="navTo('nova')">+ Nova venda</button>
+          <button class="btn gso-dup-topo" onclick="openClienteModal()">+ Novo cliente</button>
+          <button class="btn btn-primary btn-nova-venda gso-dup-topo" onclick="navTo('nova')">+ Nova venda</button>
         </div>
       </div>
 
@@ -12713,7 +12724,7 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
           <div class="h-sub"><span id="lojista-count">0</span> vendas para lojistas/revendedores</div>
         </div>
         <div class="h-actions">
-          <button class="btn btn-primary" onclick="openVendaLojistaModal()">+ Nova venda lojista</button>
+          <button class="btn btn-primary gso-dup-topo" onclick="openVendaLojistaModal()">+ Nova venda lojista</button>
         </div>
       </div>
 
@@ -12872,8 +12883,8 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
           <button class="btn hidden" id="btn-inativar-clientes" onclick="inativarClientesSelecionados()">Deixar inativo (<span id="inativar-count">0</span>)</button>
           <button class="btn btn-danger hidden" id="btn-apagar-clientes" onclick="apagarClientesSelecionados()">Apagar (<span id="apagar-count">0</span>)</button>
           <button class="btn" onclick="abrirExportarClientes()" data-tip="Baixar lista de clientes em Excel, com filtros">Exportar lista</button>
-          <button class="btn btn-primary btn-nova-venda" onclick="navTo('nova')">+ Nova venda</button>
-          <button class="btn btn-primary" onclick="openClienteModal()">+ Novo Cliente</button>
+          <button class="btn btn-primary btn-nova-venda gso-dup-topo" onclick="navTo('nova')">+ Nova venda</button>
+          <button class="btn btn-primary gso-dup-topo" onclick="openClienteModal()">+ Novo Cliente</button>
         </div>
       </div>
 
@@ -19700,6 +19711,17 @@ function applyAdminNavVisibility() {
   });
 }
 
+// Barra do topo: sempre + Novo cliente / + Nova venda; na aba Lojistas troca para lojista.
+let gsoTopoModoLojista = false;
+function gsoAtualizarTopoAcoes(view) {
+  gsoTopoModoLojista = (view === 'lojista');
+  const c = document.getElementById('gso-topo-cliente'), v = document.getElementById('gso-topo-venda');
+  if (!c || !v) return;
+  c.textContent = gsoTopoModoLojista ? '+ Novo lojista' : '+ Novo cliente';
+  v.textContent = gsoTopoModoLojista ? '+ Nova venda lojista' : '+ Nova venda';
+}
+function gsoTopoNovoCliente() { if (gsoTopoModoLojista) openLojistaCadastroModal(); else openClienteModal(); }
+function gsoTopoNovaVenda() { if (gsoTopoModoLojista) openVendaLojistaModal(); else navTo('nova'); }
 function navTo(view) {
   applyAdminNavVisibility();
   if (!isAdminUser() && !VIEWS_LIBERADAS_SEM_ADMIN.includes(view) && view !== 'vendas') view = 'vendas';
@@ -19707,6 +19729,7 @@ function navTo(view) {
     document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
   });
   aplicarRestricaoAdmin(view);
+  gsoAtualizarTopoAcoes(view);
   document.querySelectorAll('.nav-item').forEach(el => {
     el.classList.toggle('active', el.dataset.view === view);
   });
