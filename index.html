@@ -43022,11 +43022,11 @@ body.theme-dark .btn-recado-venda:hover { background:rgba(224,184,96,.26) !impor
 #view-vendas .nf-inline-input.nf-inline-alert { border: 1.5px solid #F0C5C3 !important; background: #FBE8E8 !important; font-weight: 700 !important; }
 #view-vendas .nf-inline-input.nf-inline-alert, #view-vendas .nf-inline-input.nf-inline-alert::placeholder { color: #B0322F !important; }
 /* Venda em alerta: linha inteira vermelho claro (mesmo tom do "Emitir NF!") */
-tr.venda-alerta > td { background: #FBE8E8 !important; }
-tr.venda-alerta > td:first-child { box-shadow: inset 4px 0 0 #D86C6C; }
-tr.venda-alerta:hover > td { background: #F8DADA !important; }
-body.theme-dark tr.venda-alerta > td { background: rgba(216,108,108,.20) !important; }
-body.theme-dark tr.venda-alerta:hover > td { background: rgba(216,108,108,.28) !important; }
+body tbody tr.venda-alerta > td:not(#_) { background: #FBE8E8 !important; }
+body tbody tr.venda-alerta > td:first-child:not(#_) { box-shadow: inset 4px 0 0 #D86C6C; }
+body tbody tr.venda-alerta:hover > td:not(#_) { background: #F8DADA !important; }
+body.theme-dark tbody tr.venda-alerta > td:not(#_) { background: rgba(216,108,108,.20) !important; }
+body.theme-dark tbody tr.venda-alerta:hover > td:not(#_) { background: rgba(216,108,108,.28) !important; }
 .btn-alerta-venda { display: inline-flex; align-items: center; justify-content: center; }
 .btn-alerta-venda svg { width: 12px; height: 12px; }
 body .btn-alerta-venda:not(#_) { color: #C9514D !important; }
