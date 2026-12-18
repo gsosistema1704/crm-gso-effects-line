@@ -32344,8 +32344,9 @@ let intelCache = { ts: 0, data: null };
 let intelPeriod = 'all';
 
 function intelVendas() {
-  if (intelPeriod === 'all') return state.vendas;
-  return state.vendas.filter(function (v) {
+  var base = isAdminUser() ? state.vendas : vendasVisiveisAoUsuario();
+  if (intelPeriod === 'all') return base;
+  return base.filter(function (v) {
     var d = dashboardDateObj(v.data);
     return d && String(d.getFullYear()) === String(intelPeriod);
   });
@@ -32616,7 +32617,7 @@ function intelSegmentosCardsHtml(listaCliAtivos) {
     const fat = arr.reduce((sum, c) => sum + c.total, 0);
     return `<div class="card intel-segcard" style="--c:${s.cor};" onclick="openSegDrawer('${s.nome.replace(/'/g, "\\'")}')">
       <div class="intel-seg-head"><span class="intel-seg-name"><span class="intel-segcard-dot"></span>${s.nome}</span><span class="intel-seg-count" style="color:${s.cor};">${arr.length}</span></div>
-      <div class="intel-seg-desc" style="margin-top:4px;">Faturamento: <strong style="color:var(--text);">${fmtBR(fat)}</strong></div>
+      ${isAdminUser() ? `<div class="intel-seg-desc" style="margin-top:4px;">Faturamento: <strong style="color:var(--text);">${fmtBR(fat)}</strong></div>` : `<div class="intel-seg-desc" style="margin-top:4px;">${escapeHtml(s.desc)}</div>`}
     </div>`;
   }).join('');
 }
@@ -32780,7 +32781,7 @@ function intelActCard(c, contatos) {
     <div class="intel-actcard-h" onclick="this.closest('.intel-actcard').classList.toggle('is-collapsed')">
       <div>
         <div class="intel-actcard-nm">${escapeHtml(c.nome)}</div>
-        <div class="intel-actcard-meta">${fmtBR(c.total)} em ${c.pedidos} pedido(s) · ${c.dias} dias sem comprar</div>
+        <div class="intel-actcard-meta">${isAdminUser() ? fmtBR(c.total) + ' em ' : ''}${c.pedidos} pedido(s) · ${c.dias} dias sem comprar</div>
       </div>
       <div class="intel-actcard-h-right">
         <div class="intel-actcard-score">${Math.round((c.score || 0) * 100)}</div>
@@ -32796,7 +32797,7 @@ function intelActCard(c, contatos) {
       </div>
       <div class="intel-actcard-cta">
         ${waBtn}
-        <button class="btn btn-small" onclick="openClienteDrawer(${attrJsString(c.nome)})">Raio-x</button>
+        ${isAdminUser() ? `<button class="btn btn-small" onclick="openClienteDrawer(${attrJsString(c.nome)})">Raio-x</button>` : ''}
         <label class="intel-actcard-done"><input type="checkbox" class="intel-check" ${done ? 'checked' : ''} onchange="intelToggleContato('${key}', this)"> Contatado hoje</label>
       </div>
     </div>
@@ -32805,6 +32806,7 @@ function intelActCard(c, contatos) {
 
 function intelRenderCall() {
   const pane = document.getElementById('intel-pane');
+  const ehAdminCall = isAdminUser();   // usuário comum não vê nenhum valor em dinheiro nesta aba
   const d = intelCompute();
   let lista = d.clientes.filter(c => c.pedidos > 0 && c.acao !== 'Relacionamento').sort((a, b) => b.score - a.score);
   if (intelCallFilter === 'atrasados') lista = lista.filter(c => c.atraso !== null && c.atraso >= 0);
@@ -32821,7 +32823,7 @@ function intelRenderCall() {
   const prioRows = prioridades.map(c => {
     const wa = intelWaDigits(c.telefone);
     const waBtn = wa ? `<a class="intel-wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(intelWaMessage(c))}">WhatsApp</a>` : '<span class="intel-wa is-disabled">Sem telefone</span>';
-    return `<tr><td class="strong stack-title">${escapeHtml(c.nome)}</td><td data-label="Ação"><span class="intel-tag">${escapeHtml(c.acao)}</span></td><td class="intel-muted" data-label="Motivo">${escapeHtml(c.motivo)}</td><td class="num" data-label="Total">${fmtBR(c.total)}</td><td data-label="Status">${intelStatusPill(c.status)}</td><td data-label="Contato">${waBtn}</td></tr>`;
+    return `<tr><td class="strong stack-title">${escapeHtml(c.nome)}</td><td data-label="Ação"><span class="intel-tag">${escapeHtml(c.acao)}</span></td><td class="intel-muted" data-label="Motivo">${escapeHtml(c.motivo)}</td>${ehAdminCall ? `<td class="num" data-label="Total">${fmtBR(c.total)}</td>` : ''}<td data-label="Status">${intelStatusPill(c.status)}</td><td data-label="Contato">${waBtn}</td></tr>`;
   }).join('');
 
   pane.innerHTML = `
@@ -32838,7 +32840,7 @@ function intelRenderCall() {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div><div class="card-title">Prioridades de hoje</div><div class="card-sub">Quem contatar primeiro — por valor do cliente e ciclo de recompra</div></div>
       </div>
-      ${prioridades.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Cliente</th><th>Ação</th><th>Motivo</th><th class="num">Total</th><th>Status</th><th>Contato</th></tr></thead><tbody>${prioRows}</tbody></table></div>` : `<div class="intel-empty">Tudo em dia — nenhuma ação prioritária agora.</div>`}
+      ${prioridades.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Cliente</th><th>Ação</th><th>Motivo</th>${ehAdminCall ? '<th class="num">Total</th>' : ''}<th>Status</th><th>Contato</th></tr></thead><tbody>${prioRows}</tbody></table></div>` : `<div class="intel-empty">Tudo em dia — nenhuma ação prioritária agora.</div>`}
     </div>
     <div class="card" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
@@ -32875,21 +32877,21 @@ function openSegDrawer(segNome) {
     <div class="intel-seg-dh">
       <button class="intel-seg-close" onclick="closeSegDrawer()">✕</button>
       <div class="intel-seg-dname"><span class="intel-segcard-dot" style="background:${sd.cor};"></span>${escapeHtml(sd.nome)}</div>
-      <div class="intel-seg-dsub">${lista.length} cliente(s) · ${fmtBR(totalSeg)}</div>
+      <div class="intel-seg-dsub">${lista.length} cliente(s)${isAdminUser() ? ' · ' + fmtBR(totalSeg) : ''}</div>
     </div>
     <div class="intel-seg-dbody">
       <div class="intel-seg-advice" style="background:color-mix(in srgb, ${sd.cor} 14%, transparent);border-color:color-mix(in srgb, ${sd.cor} 35%, transparent);">
         <strong style="color:${sd.cor};">Estratégia.</strong> ${escapeHtml(sd.desc)}
       </div>
       ${lista.length ? `<div class="tbl-wrap" style="margin-top:16px;overflow:auto;"><table class="intel-table stack-table"><thead><tr>
-        <th>Cliente</th><th class="num">Gasto</th><th class="num">Dias</th><th>Favorito</th><th>Contato</th>
+        <th>Cliente</th>${isAdminUser() ? '<th class="num">Gasto</th>' : ''}<th class="num">Dias</th><th>Favorito</th><th>Contato</th>
       </tr></thead><tbody>
         ${lista.slice(0, 200).map(c => {
           const wa = intelWaDigits(c.telefone);
           const waBtn = wa ? `<a class="intel-wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(intelWaMessage(c))}">WhatsApp</a>` : `<span class="intel-wa is-disabled">Sem telefone</span>`;
           return `<tr>
             <td class="strong stack-title">${escapeHtml(c.nome)}</td>
-            <td class="num" data-label="Gasto">${fmtBR(c.total)}</td>
+            ${isAdminUser() ? `<td class="num" data-label="Gasto">${fmtBR(c.total)}</td>` : ''}
             <td class="num" data-label="Dias">${c.dias}</td>
             <td class="intel-muted" data-label="Favorito">${escapeHtml(c.favProdValido ? c.favProd : '—')}</td>
             <td data-label="Contato">${waBtn}</td>
@@ -32988,12 +32990,15 @@ function renderInteligencia() {
   if (!document.getElementById('intel-pane')) return;
   // Usuário comum: só o resumo simples (lembretes, vendas do dia, quantidade, vendas anotadas) — sem abas, filtros, exportação ou relatórios.
   const modoUsuario = !isAdminUser();
-  ['intel-subtabs', 'intel-period', 'intel-export-btn'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', modoUsuario));
+  ['intel-period', 'intel-export-btn'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', modoUsuario));
+  document.getElementById('intel-subtabs')?.classList.remove('hidden');
+  document.querySelector('#intel-subtabs [data-intel-tab="relatorios"]')?.classList.toggle('hidden', modoUsuario);
   if (modoUsuario) {
-    intelActiveTab = 'overview';
+    if (intelActiveTab !== 'call') intelActiveTab = 'overview';
+    document.querySelectorAll('#view-inteligencia .subtab').forEach(st => st.classList.toggle('active', st.dataset.intelTab === intelActiveTab));
     document.getElementById('relatorios-main')?.classList.add('hidden');
     document.getElementById('intel-pane')?.classList.remove('hidden');
-    intelRenderOverview();
+    if (intelActiveTab === 'call') { intelDestroyCharts(); intelRenderCall(); } else intelRenderOverview();
     return;
   }
   var sel = document.getElementById('intel-period');
@@ -42811,7 +42816,7 @@ body.theme-dark #view-inteligencia .dashboard-date { background: var(--fine-surf
 #view-inteligencia .dash-inline-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #view-inteligencia .dash-stat-strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #view-inteligencia .dash-stat-strip.one { grid-template-columns: minmax(0, 1fr); }
-#view-inteligencia #intel-subtabs.hidden { display: none !important; }
+#view-inteligencia .subtab.hidden { display: none !important; }
 /* Cadastro de lojistas: o NOME fica alinhado à esquerda (lido da esquerda para a direita); telefone, CPF/CNPJ, cidade e ações ficam centralizados. */
 #sub-lojista-cadastros table th:first-child,
 #sub-lojista-cadastros table td:first-child { text-align: left !important; }
