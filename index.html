@@ -43015,6 +43015,10 @@ body:not(.theme-dark) .btn-recado-venda:hover { background:#FCEBC2 !important; b
 body.theme-dark .btn-recado-venda { background:rgba(224,184,96,.16) !important; border-color:rgba(224,184,96,.45) !important; color:#F0D18A !important; font-weight:700 !important; }
 body.theme-dark .btn-recado-venda:hover { background:rgba(224,184,96,.26) !important; border-color:rgba(224,184,96,.6) !important; color:#F0D18A !important; }
 .nf-inline-input { width: 74px; min-width: 0; padding: 5px 7px; font-size: 12px; border-radius: 6px; }
+/* Campo "Emitir NF!" / Nº NF: mesma altura (e largura no computador) do botão Editar */
+.sales-table .nf-inline-input { height: 26px !important; min-height: 0 !important; padding: 0 7px !important; font-size: 11px !important; line-height: 1 !important; border-width: 1px; box-sizing: border-box; text-align: center; }
+#view-vendas .nf-inline-input.nf-inline-alert { border-width: 1px !important; }
+@media (min-width: 901px) { .sales-table .nf-inline-input { width: 86px !important; } }
 #view-vendas .nf-inline-input.nf-inline-alert { border: 1.5px solid #F0C5C3 !important; background: #FBE8E8 !important; font-weight: 700 !important; }
 #view-vendas .nf-inline-input.nf-inline-alert, #view-vendas .nf-inline-input.nf-inline-alert::placeholder { color: #B0322F !important; }
 /* Venda em alerta: linha inteira vermelho claro (mesmo tom do "Emitir NF!") */
