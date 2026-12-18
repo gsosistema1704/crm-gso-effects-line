@@ -30775,6 +30775,17 @@ function avisoRapido(texto) {
   } catch (e) { alert(texto); }
 }
 
+// Cliente final que ainda não está cadastrado: cadastra só com o nome e deixa a venda seguir.
+// Antes a venda era barrada com uma pergunta ("abrir o cadastro?"); no celular, ao tocar em Cancelar (ou se o
+// navegador escondia a pergunta) a venda simplesmente não era salva e ninguém via aviso nenhum.
+function cadastrarClienteSoPeloNome(nome) {
+  const limpo = String(nome || '').trim();
+  if (!limpo) return false;
+  if (state.clientes.some(c => nameKey(c.nome) === nameKey(limpo))) return false;
+  state.clientes.push({ id: safeId('c', [limpo, '', '']), nome: limpo, telefone: '', email: '', inativoManual: false, tipoCliente: '', metadata: {} });
+  STORE.save('clientes', state.clientes);
+  return true;
+}
 async function salvarVenda() {
   const cliente = document.getElementById('f-cliente').value.trim();
   const valor = parseMoneyValue(document.getElementById('f-valor').value);
@@ -30920,10 +30931,14 @@ async function salvarVenda() {
     ? { cliente: lojistaDigitado ? lojistaDigitado.nome : cliente, clienteOriginal: null, revisaoCliente: false, revisaoCandidatos: null }
     : resolveClienteAlias(cliente);
   const clienteCadastrado = vendaModoLojista ? Boolean(lojistaDigitado) : state.clientes.some(c => nameKey(c.nome) === nameKey(aliasResolvido.cliente));
+  let clienteNovoAuto = false;
   if (!clienteCadastrado) {
-    const irCadastrar = confirm((vendaModoLojista ? 'Lojista "' : 'Cliente "') + aliasResolvido.cliente + '" ainda não está cadastrado.\n\nCadastre ' + (vendaModoLojista ? 'o lojista' : 'o cliente') + ' antes de lançar a venda.\n\nAbrir o cadastro agora?');
-    if (irCadastrar) { if (vendaModoLojista) openLojistaCadastroModal(aliasResolvido.cliente); else openClienteModal(aliasResolvido.cliente); }
-    return;
+    if (vendaModoLojista) {
+      alert('A venda NÃO foi salva: o lojista "' + aliasResolvido.cliente + '" ainda não está cadastrado.\n\nVou abrir o cadastro. Depois de cadastrar, lance a venda de novo.');
+      openLojistaCadastroModal(aliasResolvido.cliente);
+      return;
+    }
+    clienteNovoAuto = cadastrarClienteSoPeloNome(aliasResolvido.cliente);
   }
   if (!vendaModoLojista && /mercado\s*livre/i.test(pagamento || '')) await marcarClienteDiretoLabMercadoLivre(aliasResolvido.cliente);
   const numeroVenda = isEditing ? existingVenda.numeroVenda : (vendaModoLojista ? nextSaleNumberLojista() : nextSaleNumber());
@@ -31006,7 +31021,7 @@ async function salvarVenda() {
   lastVendaDataUsada = venda.data;
   // Sem perguntas: só avisa que a venda entrou. O recibo fica no "Ver mais" da venda (botão Recibo).
   navTo(vendaModoLojista ? 'lojista' : 'inteligencia');
-  avisoRapido('✅ Venda' + (vendaModoLojista ? ' lojista' : '') + ' nº ' + numeroVenda + ' adicionada ao sistema — ' + aliasResolvido.cliente + ' (' + fmtBR(valor) + ')');
+  avisoRapido('✅ Venda' + (vendaModoLojista ? ' lojista' : '') + ' nº ' + numeroVenda + ' adicionada ao sistema — ' + aliasResolvido.cliente + ' (' + fmtBR(valor) + ')' + (clienteNovoAuto ? ' · cliente cadastrado só com o nome (complete os dados em Clientes)' : ''));
   if (avisoEstoque) alert(avisoEstoque);
 }
 
@@ -34761,9 +34776,8 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
     var cadastrado = false;
     try { cadastrado = state.clientes.some(function (c) { return (typeof nameKey === 'function' ? nameKey(c.nome) === nameKey(f.cliente) : c.nome === f.cliente); }); } catch (e) {}
     if (!cadastrado) {
-      var irCadastrar = confirm('Cliente "' + f.cliente + '" ainda não está cadastrado.\n\nCadastre o cliente antes de lançar a venda.\n\nAbrir o cadastro agora?');
-      if (irCadastrar && typeof openClienteModal === 'function') openClienteModal(f.cliente);
-      return;
+      // não barra mais a venda: cadastra o cliente só pelo nome e segue (completar os dados depois em Clientes)
+      try { if (typeof cadastrarClienteSoPeloNome === 'function') cadastrarClienteSoPeloNome(f.cliente); } catch (e) { console.warn(e); }
     }
     var r = computeOrder(UI.itens, { params: params(), desconto: f.desc, descontoTipo: UI.descTipo, freteTipo: f.frete, freteValor: f.freteV, fretePagador: f.fretePagador, pagamento: f.pag, tipoCliente: f.tipo, aplicarTaxaFin: f.taxaFin, fiscalPct: f.fiscalPct });
     if (!(r.valor > 0)) { alert('O valor do pedido precisa ser maior que zero.'); return; }
@@ -34814,8 +34828,8 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
     var cadastrado = false;
     try { cadastrado = (state.lojistas || []).some(function (c) { return (typeof nameKey === 'function' ? nameKey(c.nome) === nameKey(f.cliente) : c.nome === f.cliente); }); } catch (e) {}
     if (!cadastrado) {
-      var irCadastrar = confirm('Lojista "' + f.cliente + '" ainda não está cadastrado.\n\nCadastre o lojista antes de lançar a venda.\n\nAbrir o cadastro agora?');
-      if (irCadastrar && typeof openLojistaCadastroModal === 'function') openLojistaCadastroModal(f.cliente);
+      alert('A venda NÃO foi salva: o lojista "' + f.cliente + '" ainda não está cadastrado.\n\nVou abrir o cadastro. Depois de cadastrar, transforme em venda de novo.');
+      if (typeof openLojistaCadastroModal === 'function') openLojistaCadastroModal(f.cliente);
       return;
     }
     var r = computeOrder(UI.itens, { params: params(), desconto: f.desc, descontoTipo: UI.descTipo, freteTipo: f.frete, freteValor: f.freteV, fretePagador: f.fretePagador, pagamento: f.pag, tipoCliente: f.tipo, aplicarTaxaFin: f.taxaFin, fiscalPct: f.fiscalPct });
@@ -42798,6 +42812,11 @@ body.theme-dark #view-inteligencia .dashboard-date { background: var(--fine-surf
 #view-inteligencia .dash-stat-strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #view-inteligencia .dash-stat-strip.one { grid-template-columns: minmax(0, 1fr); }
 #view-inteligencia #intel-subtabs.hidden { display: none !important; }
+/* Cadastro de lojistas: o NOME fica alinhado à esquerda (lido da esquerda para a direita); telefone, CPF/CNPJ, cidade e ações ficam centralizados. */
+#sub-lojista-cadastros table th:first-child,
+#sub-lojista-cadastros table td:first-child { text-align: left !important; }
+#sub-lojista-cadastros table td:first-child strong { display: block; text-align: left; overflow-wrap: anywhere; }
+#sub-lojista-cadastros table td:first-child { justify-content: flex-start !important; gap: 14px; }
 #view-inteligencia .dash-inline-metrics > div, #view-inteligencia .dash-stat-strip > div {
   min-height: 36px; padding: 5px 8px; border-radius: 8px; background: var(--fine-soft-2, #FBFCFE); border: 1px solid var(--fine-border, #E7E7E7);
 }
