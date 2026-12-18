@@ -20357,8 +20357,8 @@ function alexRender() {
   });
   const todosFechados = Object.keys(grupos).length > 0 && Object.keys(grupos).every(alexMesFechado);
   const setas = todosFechados
-    ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/></svg>'
-    : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 5-5 5 5"/><path d="m7 18 5-5 5 5"/></svg>';
+    ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/></svg>'
+    : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 5-5 5 5"/><path d="m7 18 5-5 5 5"/></svg>';
   ex.innerHTML = `<div class="alex-tudo"><button type="button" class="fx-bt fx-bt-ic" onclick="alexMesesTodos(${!todosFechados})" title="${todosFechados ? 'Mostrar todos os meses' : 'Esconder todos os meses'}" aria-label="${todosFechados ? 'Mostrar todos os meses' : 'Esconder todos os meses'}">${setas}</button></div><div class="alex-cab"><span>Data</span><span>Descrição</span><span>Valor</span><span>Ele devia</span><span></span></div>` + (html || '<div class="card-sub">Nenhum lançamento ainda.</div>');
   // resumo por produto
   const prod = {}; let brindes = 0;
@@ -23549,7 +23549,7 @@ function renderVendas() {
           <div class="row-actions">
             <button class="btn btn-small" onclick="openEditVenda('${r.id}')">Editar</button>
             <div class="row-actions-pair">
-              <button class="btn btn-small btn-alerta-venda${r.alerta ? ' on' : ''}" onclick="event.stopPropagation(); alternarAlertaVenda('${r.id}')" data-tip="${r.alerta ? 'Tirar o alerta desta venda' : 'Marcar esta venda em alerta (linha vermelha)'}" aria-label="Alerta da venda"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></button>
+              <button class="btn btn-small btn-alerta-venda${r.alerta ? ' on' : ''}" onclick="event.stopPropagation(); alternarAlertaVenda('${r.id}')" data-tip="${r.alerta ? 'Tirar o alerta desta venda' : 'Marcar esta venda em alerta (linha vermelha)'}" aria-label="Alerta da venda"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.4v.1"/></svg></button>
               <button class="btn btn-small btn-recado-venda" onclick="criarRecadoDaVenda('${r.id}')" data-tip="Criar recado sobre esta venda" aria-label="Criar recado sobre esta venda">R</button>
               <button class="btn btn-small btn-danger" onclick="excluirVenda('${r.id}')" data-tip="Apagar venda" aria-label="Apagar venda">${trashIconSvg()}</button>
             </div>
@@ -24330,7 +24330,7 @@ function renderVendasLojista() {
           <div class="row-actions">
             <button class="btn btn-small" onclick="openVendaLojistaModal('${r.id}')">Editar</button>
             <div class="row-actions-pair">
-              <button class="btn btn-small btn-alerta-venda${r.alerta ? ' on' : ''}" onclick="event.stopPropagation(); alternarAlertaVenda('${r.id}')" data-tip="${r.alerta ? 'Tirar o alerta desta venda' : 'Marcar esta venda em alerta (linha vermelha)'}" aria-label="Alerta da venda"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></button>
+              <button class="btn btn-small btn-alerta-venda${r.alerta ? ' on' : ''}" onclick="event.stopPropagation(); alternarAlertaVenda('${r.id}')" data-tip="${r.alerta ? 'Tirar o alerta desta venda' : 'Marcar esta venda em alerta (linha vermelha)'}" aria-label="Alerta da venda"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.4v.1"/></svg></button>
               <button class="btn btn-small btn-danger" onclick="excluirVendaLojista('${r.id}')" data-tip="Apagar venda" aria-label="Apagar venda">${trashIconSvg()}</button>
             </div>
             <button class="btn btn-small" onclick="verMaisVenda('${r.id}')">Ver mais</button>
@@ -42982,8 +42982,17 @@ body.theme-dark #view-inteligencia .dash-inline-metrics > div, body.theme-dark #
 .nf-wa-btn.is-disabled { background: #C9CDD3 !important; border-color: #C9CDD3; color: #6F6F6F !important; cursor: not-allowed; }
 body.theme-dark .nf-wa-btn.is-disabled { background: #444 !important; border-color: #444; color: #AAA !important; }
 .venda-data-cell { display: flex; flex-direction: column; }
-.row-actions-pair { display: flex; flex-wrap: nowrap; gap: 6px; }
-.sales-table .row-actions-pair .btn-small { min-width: 0 !important; width: 32px !important; height: 32px !important; padding: 0 !important; flex: 0 0 32px; display: flex !important; align-items: center; justify-content: center; }
+/* Ações da venda: blocos menores e alinhados (mesma altura; os três pequenos ocupam a mesma largura de "Editar" e "Ver mais") */
+.row-actions-pair { display: flex; flex-wrap: nowrap; gap: 4px; }
+.sales-table .row-actions-pair .btn-small { min-width: 0 !important; width: 26px !important; height: 26px !important; padding: 0 !important; flex: 0 0 26px; display: flex !important; align-items: center; justify-content: center; border-radius: 6px !important; }
+.sales-table .row-actions-pair .btn-small svg { width: 12px; height: 12px; }
+.sales-table .row-actions-pair .btn-recado-venda { font-size: 11px !important; line-height: 1 !important; }
+@media (min-width: 901px) {
+  .sales-table .row-actions { width: 86px; max-width: 86px !important; gap: 4px !important; align-items: stretch !important; margin: 0 auto; }
+  .sales-table .row-actions > .btn-small { width: 100% !important; min-width: 0 !important; height: 26px; padding: 0 !important; font-size: 11px !important; line-height: 1 !important; border-radius: 6px !important; }
+  .sales-table .row-actions-pair { width: 100%; gap: 4px; }
+  .sales-table .row-actions-pair .btn-small { flex: 1 1 0 !important; width: auto !important; }
+}
 .venda-numero-linha { font-size: 11px; font-weight: 700; color: var(--text); margin-bottom: 2px; }
 body:not(.theme-dark) .btn-recado-venda { background:#FFF5DF !important; border-color:#E8C87A !important; color:#8A6519 !important; font-weight:700 !important; }
 body:not(.theme-dark) .btn-recado-venda:hover { background:#FCEBC2 !important; border-color:#D9B354 !important; color:#8A6519 !important; }
@@ -42999,7 +43008,10 @@ tr.venda-alerta:hover > td { background: #F8DADA !important; }
 body.theme-dark tr.venda-alerta > td { background: rgba(216,108,108,.20) !important; }
 body.theme-dark tr.venda-alerta:hover > td { background: rgba(216,108,108,.28) !important; }
 .btn-alerta-venda { display: inline-flex; align-items: center; justify-content: center; }
-.btn-alerta-venda.on { background: #D86C6C !important; border-color: #D86C6C !important; color: #fff !important; }
+.btn-alerta-venda svg { width: 12px; height: 12px; }
+body .btn-alerta-venda:not(#_) { color: #C9514D !important; }
+body .btn-alerta-venda.on:not(#_) { background: #D86C6C !important; border-color: #D86C6C !important; color: #fff !important; }
+body.theme-dark .btn-alerta-venda:not(.on):not(#_) { color: #E89A9A !important; }
 body.theme-dark #view-vendas .nf-inline-input.nf-inline-alert { border-color: rgba(216,108,108,.44) !important; background: rgba(216,108,108,.18) !important; }
 body.theme-dark #view-vendas .nf-inline-input.nf-inline-alert, body.theme-dark #view-vendas .nf-inline-input.nf-inline-alert::placeholder { color: #E89A9A !important; }
 
