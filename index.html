@@ -12715,6 +12715,10 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
           <input type="checkbox" id="filterRevisar" onchange="renderVendas()">
           <span>Revisar</span>
         </label>
+        <label class="filter-revisar-toggle filter-alerta-toggle" title="Mostrar só as vendas que estão em alerta (linha vermelha)">
+          <input type="checkbox" id="filterAlerta" onchange="renderVendas()">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.4v.1"/></svg><span>Alerta</span>
+        </label>
         <button class="btn btn-soft" onclick="limparFiltrosVendas()">Limpar</button>
         <button class="btn" onclick="abrirExportarVendas()" data-tip="Baixar planilha das vendas filtradas">Exportar</button>
       </div>
@@ -12801,6 +12805,10 @@ body.theme-dark .cot-s4 { --c: #e24d8b; } body.theme-dark .cot-s5 { --c: #0aac23
               <label class="filter-revisar-toggle" title="Mostrar só as vendas que estão unificadas com outra compra">
                 <input type="checkbox" id="filterUnificadasLojista" onchange="renderVendasLojista()">
                 <span>Unificadas</span>
+              </label>
+              <label class="filter-revisar-toggle filter-alerta-toggle" title="Mostrar só as vendas que estão em alerta (linha vermelha)">
+                <input type="checkbox" id="filterAlertaLojista" onchange="renderVendasLojista()">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.4v.1"/></svg><span>Alerta</span>
               </label>
               <button class="btn btn-soft" onclick="limparFiltrosLojista()">Limpar</button>
             </div>
@@ -23419,6 +23427,8 @@ function limparFiltrosVendas() {
   if (filtroRevisar) filtroRevisar.checked = false;
   const filtroUnificadas = document.getElementById('filterUnificadas');
   if (filtroUnificadas) filtroUnificadas.checked = false;
+  const filtroAlerta = document.getElementById('filterAlerta');
+  if (filtroAlerta) filtroAlerta.checked = false;
   renderVendas();
 }
 
@@ -23499,17 +23509,19 @@ function renderVendas() {
   if (nfFiltro === 'com') rows = rows.filter(saleHasNf);
   if (nfFiltro === 'sem') rows = rows.filter(r => !saleHasNf(r));
   if (revisarFiltro) rows = rows.filter(r => r.revisaoCliente);
+  const alertaFiltro = Boolean(document.getElementById('filterAlerta')?.checked);
+  if (alertaFiltro) rows = rows.filter(r => r.alerta);
   const unificadasFiltro = Boolean(document.getElementById('filterUnificadas')?.checked);
   if (unificadasFiltro) rows = rows.filter(saleEstaUnificada);
   if (dashboardSalesQuickFilter === 'hoje') rows = rows.filter(r => dashboardDateKey(r.data) === dashboardDateKey(new Date()));
   if (dashboardSalesQuickFilter === 'sem_boleto') rows = rows.filter(r => canonicalPayment(r.pagamento || '') === 'Boleto' && !dashboardHasSaleFile(r, 'boleto'));
 
-  const pageSignature = gsoPaginationSignature([term, dataFiltro, dataFiltroAte, ano, produtoFiltro, aromaFiltro, pagamentoFiltro, vendedorFiltro, tipoVendaFiltro, nfFiltro, revisarFiltro, unificadasFiltro, dashboardSalesQuickFilter, rows.length]);
+  const pageSignature = gsoPaginationSignature([term, dataFiltro, dataFiltroAte, ano, produtoFiltro, aromaFiltro, pagamentoFiltro, vendedorFiltro, tipoVendaFiltro, nfFiltro, revisarFiltro, alertaFiltro, unificadasFiltro, dashboardSalesQuickFilter, rows.length]);
   const pageInfo = gsoPaginateRows('vendas', rows, pageSignature);
   const tbody = document.getElementById('vendasTable');
   if (rows.length === 0) {
     gsoClearPagination('vendasPagination');
-    tbody.innerHTML = `<tr><td colspan="10" class="table-empty">${unificadasFiltro ? 'Nenhuma venda unificada neste filtro. Para unificar, abra uma venda em "Ver mais".' : 'Nenhuma venda registrada ainda'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="table-empty">${alertaFiltro ? 'Nenhuma venda em alerta. Para marcar, use o botão de alerta na coluna Ações.' : unificadasFiltro ? 'Nenhuma venda unificada neste filtro. Para unificar, abra uma venda em "Ver mais".' : 'Nenhuma venda registrada ainda'}</td></tr>`;
     return;
   }
   gsoRenderPagination('vendasPagination', 'vendas', pageInfo);
@@ -24241,6 +24253,8 @@ function limparFiltrosLojista() {
   });
   const filtroUnificadas = document.getElementById('filterUnificadasLojista');
   if (filtroUnificadas) filtroUnificadas.checked = false;
+  const filtroAlertaLoj = document.getElementById('filterAlertaLojista');
+  if (filtroAlertaLoj) filtroAlertaLoj.checked = false;
   renderVendasLojista();
 }
 
@@ -24289,10 +24303,12 @@ function renderVendasLojista() {
   if (nfFiltroLoj === 'sem') rows = rows.filter(r => !saleHasNf(r));
   const unificadasFiltroLoj = Boolean(document.getElementById('filterUnificadasLojista')?.checked);
   if (unificadasFiltroLoj) rows = rows.filter(saleEstaUnificada);
+  const alertaFiltroLoj = Boolean(document.getElementById('filterAlertaLojista')?.checked);
+  if (alertaFiltroLoj) rows = rows.filter(r => r.alerta);
   const tbody = document.getElementById('lojistaTable');
   if (!tbody) return;
   if (rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="10" class="table-empty">${unificadasFiltroLoj ? 'Nenhuma venda unificada neste filtro. Para unificar, abra uma venda em "Ver mais".' : 'Nenhuma venda para lojista registrada ainda'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="table-empty">${alertaFiltroLoj ? 'Nenhuma venda em alerta. Para marcar, use o botão de alerta na coluna Ações.' : unificadasFiltroLoj ? 'Nenhuma venda unificada neste filtro. Para unificar, abra uma venda em "Ver mais".' : 'Nenhuma venda para lojista registrada ainda'}</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map(r => {
@@ -43039,6 +43055,8 @@ table thead th { padding: 11px 14px !important; }
 .filter-revisar-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; height: 38px; border-radius: 12px; border: 1px solid var(--glass-rim); background: rgba(255, 255, 255, 0.82); font-size: 13px; color: var(--text); cursor: pointer; white-space: nowrap; backdrop-filter: blur(16px) saturate(140%); }
 .filter-revisar-toggle input { cursor: pointer; }
 .filter-revisar-toggle.tem-pendencia { background: #FCECEC !important; color: #B0322F !important; border-color: #F2CFCE !important; }
+.filter-alerta-toggle svg { flex: none; color: #C9514D; }
+.filter-alerta-toggle:has(input:checked) svg { color: inherit; }
 .filter-revisar-toggle:has(input:checked) { border-color: rgba(201,60,55,.55); background: rgba(201,60,55,.10); color: #C93C37 !important; font-weight: 600; }
 body.theme-dark .filter-revisar-toggle { background: var(--crm-surface-muted) !important; color: var(--crm-text) !important; border-color: var(--crm-border) !important; }
 body.theme-dark .filter-revisar-toggle.tem-pendencia { background: rgba(176,50,47,.22) !important; color: #f2a09e !important; border-color: rgba(242,160,158,.35) !important; }
