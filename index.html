@@ -32724,16 +32724,17 @@ function intelRenderOverview() {
         <div>
           <span class="dash-eyebrow">Hoje</span>
           <h2>Vendas do dia</h2>
-          <p>Valor faturado e quantidade de vendas registradas hoje.</p>
+          <p>${ehAdmin ? 'Valor faturado e quantidade de vendas registradas hoje.' : 'Quantidade e lista das vendas registradas hoje.'}</p>
         </div>
         ${ehAdmin ? `<button class="btn btn-small" onclick="dashboardDrill('vendas_hoje')" data-tooltip="Ver apenas as vendas de hoje">Ver vendas</button>` : ''}
       </div>
-      <div class="dash-hero-value">${fmtBR(valorHoje)}</div>
+      ${ehAdmin ? `<div class="dash-hero-value">${fmtBR(valorHoje)}</div>` : ''}
       <div class="dash-stat-strip ${ehAdmin ? 'three' : 'one'}">
         <div><span>Quantidade</span><strong>${vendasHojeTodas.length.toLocaleString('pt-BR')} venda${vendasHojeTodas.length === 1 ? '' : 's'}</strong></div>
         ${!ehAdmin ? '' : `<div><span>Ticket médio</span><strong>${fmtBR(ticketHoje)}</strong></div>
         <div${lucroHojeIncompleto ? ' data-tooltip="Alguma venda de hoje tem produto sem custo cadastrado — o lucro pode estar abaixo do real"' : ''}><span>Lucro líquido${lucroHojeIncompleto ? ' *' : ''}</span><strong>${fmtBR(lucroHoje)}</strong></div>`}
       </div>
+      ${ehAdmin ? '' : (vendasHojeTodas.length ? `<div style="margin-top:14px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Nº</th><th>Cliente</th><th>Produto</th><th>Vendedor</th></tr></thead><tbody>${vendasHojeTodas.slice().sort((a, b) => (Number(b.numeroVenda) || 0) - (Number(a.numeroVenda) || 0)).map(v => `<tr><td class="stack-title">${escapeHtml(String(v.numeroVenda || '—'))}</td><td data-label="Cliente">${escapeHtml(v.cliente || '—')}</td><td class="intel-muted" data-label="Produto">${escapeHtml(v.produto || '—')}</td><td class="intel-muted" data-label="Vendedor">${escapeHtml(v.vendedor || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="intel-empty" style="margin-top:12px;">Nenhuma venda registrada hoje ainda.</div>')}
     </div>
     <div class="card" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
