@@ -32764,6 +32764,91 @@ function intelSegmentosCardsHtml(listaCliAtivos) {
   }).join('');
 }
 
+// ===== Vendas do dia para USUÁRIOS (sem nenhum valor em R$): período, produto mais vendido, quem vendeu mais =====
+let intelUserPeriodo = 'hoje';
+let intelUserVendedor = '';
+function intelSetUserPeriodo(p) { intelUserPeriodo = p; intelRenderOverview(); }
+function intelSetUserVendedor(v) { intelUserVendedor = v; intelRenderOverview(); }
+function intelUserSalesCardHtml() {
+  const hoje = dashboardStartOfDay();
+  const dia = 86400000;
+  const periodos = [['hoje', 'Hoje', 'Vendas do dia'], ['semana', '7 dias', 'Vendas da semana'], ['mes', 'Este mês', 'Vendas do mês'], ['ano', 'Este ano', 'Vendas do ano']];
+  const per = periodos.find(x => x[0] === intelUserPeriodo) || periodos[0];
+  let ini = hoje.getTime();
+  if (per[0] === 'semana') ini = hoje.getTime() - 6 * dia;
+  else if (per[0] === 'mes') ini = new Date(hoje.getFullYear(), hoje.getMonth(), 1).getTime();
+  else if (per[0] === 'ano') ini = new Date(hoje.getFullYear(), 0, 1).getTime();
+  const todas = vendasVisiveisAoUsuario();
+  const vendedoresSet = {};
+  todas.forEach(v => { const n = String(v.vendedor || '').trim(); if (n) vendedoresSet[n] = true; });
+  const vendedores = Object.keys(vendedoresSet).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  if (intelUserVendedor && !vendedoresSet[intelUserVendedor]) intelUserVendedor = '';
+  const lista = todas.filter(v => {
+    const dt = dashboardDateObj(v.data);
+    if (!dt || dt.getTime() < ini || dt.getTime() > hoje.getTime()) return false;
+    return !intelUserVendedor || String(v.vendedor || '').trim() === intelUserVendedor;
+  });
+  const porProduto = {}, porVendedor = {}, clientes = {};
+  let unidades = 0;
+  lista.forEach(v => {
+    let itens = [];
+    try { itens = saleCatalogItems(v); } catch (e) {}
+    if (!itens.length) itens = [{ produto: String(v.produto || '—').replace(/^\s*\d+\s*UN\s+/i, ''), tamanho: '', qtd: parseInt(v.qtd, 10) || 1 }];
+    itens.forEach(it => {
+      const nome = String(it.produto || '—').replace(/^\s*\d+\s*UN\s+/i, '') + (it.tamanho ? ' ' + it.tamanho : '');
+      const q = Number(it.qtd) || 1;
+      porProduto[nome] = (porProduto[nome] || 0) + q;
+      unidades += q;
+    });
+    const vn = String(v.vendedor || '').trim() || '—';
+    porVendedor[vn] = (porVendedor[vn] || 0) + 1;
+    clientes[nameKey(v.cliente)] = true;
+  });
+  const rank = obj => Object.entries(obj).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+  const rp = rank(porProduto), rv = rank(porVendedor);
+  const nClientes = Object.keys(clientes).length;
+  const plural = (n, a, b) => n.toLocaleString('pt-BR') + ' ' + (n === 1 ? a : b);
+  const barras = (arr, unidade1, unidadeN) => {
+    if (!arr.length) return '<div class="us-vazio">Sem vendas neste período.</div>';
+    const max = arr[0][1] || 1;
+    return arr.slice(0, 5).map(([nome, n], i) => `<div class="us-rank-row">
+      <span class="us-pos${i === 0 ? ' top' : ''}">${i + 1}</span>
+      <div class="us-rank-meio"><div class="us-rank-nome">${escapeHtml(nome)}</div><div class="us-bar"><i style="width:${Math.max(6, Math.round(n / max * 100))}%"></i></div></div>
+      <span class="us-rank-n">${n.toLocaleString('pt-BR')} ${n === 1 ? unidade1 : unidadeN}</span>
+    </div>`).join('');
+  };
+  const ordenadas = lista.slice().sort((a, b) => (dashboardDateObj(b.data) - dashboardDateObj(a.data)) || ((Number(b.numeroVenda) || 0) - (Number(a.numeroVenda) || 0)));
+  const LIMITE = 15;
+  const mostrarData = per[0] !== 'hoje';
+  const tabela = ordenadas.length ? `<div class="us-tabela-wrap"><table class="intel-table stack-table"><thead><tr><th>Nº</th>${mostrarData ? '<th>Data</th>' : ''}<th>Cliente</th><th>Produto</th><th>Vendedor</th></tr></thead><tbody>${ordenadas.slice(0, LIMITE).map(v => `<tr><td class="stack-title">${escapeHtml(String(v.numeroVenda || '—'))}</td>${mostrarData ? `<td class="intel-muted" data-label="Data">${fmtDate(v.data)}</td>` : ''}<td data-label="Cliente">${escapeHtml(v.cliente || '—')}</td><td class="intel-muted" data-label="Produto">${escapeHtml(v.produto || '—')}</td><td class="intel-muted" data-label="Vendedor">${escapeHtml(v.vendedor || '—')}</td></tr>`).join('')}</tbody></table></div>${ordenadas.length > LIMITE ? `<div class="us-mais">Mostrando as ${LIMITE} mais recentes de ${ordenadas.length} vendas.</div>` : ''}` : `<div class="us-vazio" style="margin-top:12px;">Nenhuma venda registrada ${per[0] === 'hoje' ? 'hoje ainda' : 'neste período'}.</div>`;
+  const topP = rp[0], topV = rv[0];
+  return `<div class="card dash-exec-card us-card" style="margin-bottom:16px;">
+    <div class="us-topo">
+      <div>
+        <span class="dash-eyebrow">${per[0] === 'hoje' ? 'Hoje' : per[1]}</span>
+        <h2 class="us-titulo">${per[2]}</h2>
+      </div>
+      <div class="us-filtros">
+        <div class="us-chips">${periodos.map(x => `<button type="button" class="us-chip${x[0] === per[0] ? ' on' : ''}" onclick="intelSetUserPeriodo('${x[0]}')">${x[1]}</button>`).join('')}</div>
+        <select class="us-select" onchange="intelSetUserVendedor(this.value)" aria-label="Filtrar por vendedor"><option value="">Todos os vendedores</option>${vendedores.map(n => `<option value="${escapeHtml(n)}"${n === intelUserVendedor ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>
+      </div>
+    </div>
+    <div class="us-tiles">
+      <div class="us-tile us-t1"><span>Vendas</span><strong>${lista.length.toLocaleString('pt-BR')}</strong><small>${lista.length === 1 ? 'venda registrada' : 'vendas registradas'}</small></div>
+      <div class="us-tile us-t2"><span>Unidades</span><strong>${unidades.toLocaleString('pt-BR')}</strong><small>produtos vendidos</small></div>
+      <div class="us-tile us-t3"><span>Clientes</span><strong>${nClientes.toLocaleString('pt-BR')}</strong><small>${nClientes === 1 ? 'cliente atendido' : 'clientes atendidos'}</small></div>
+      <div class="us-tile us-t4"><span>Mais vendido</span><strong class="us-txt">${topP ? escapeHtml(topP[0]) : '—'}</strong><small>${topP ? plural(topP[1], 'unidade', 'unidades') : 'sem vendas'}</small></div>
+      <div class="us-tile us-t5"><span>Quem mais vendeu</span><strong class="us-txt">${topV ? escapeHtml(topV[0]) : '—'}</strong><small>${topV ? plural(topV[1], 'venda', 'vendas') : 'sem vendas'}</small></div>
+    </div>
+    <div class="us-ranks">
+      <div class="us-rank"><div class="us-rank-tit">Produtos mais vendidos</div>${barras(rp, 'un.', 'un.')}</div>
+      <div class="us-rank"><div class="us-rank-tit">Quem vendeu mais</div>${barras(rv, 'venda', 'vendas')}</div>
+    </div>
+    <div class="us-lista-tit">Vendas do período</div>
+    ${tabela}
+  </div>`;
+}
+
 function intelRenderOverview() {
   const pane = document.getElementById('intel-pane');
   const ehAdmin = isAdminUser();
@@ -32861,7 +32946,7 @@ function intelRenderOverview() {
 
   pane.innerHTML = `
     <div id="dash-lembretes"></div>
-    <div class="card dash-exec-card dash-sales-card" style="margin-bottom:16px;">
+    ${!ehAdmin ? intelUserSalesCardHtml() : `<div class="card dash-exec-card dash-sales-card" style="margin-bottom:16px;">
       <div class="dash-card-head">
         <div>
           <span class="dash-eyebrow">Hoje</span>
@@ -32877,7 +32962,7 @@ function intelRenderOverview() {
         <div${lucroHojeIncompleto ? ' data-tooltip="Alguma venda de hoje tem produto sem custo cadastrado — o lucro pode estar abaixo do real"' : ''}><span>Lucro líquido${lucroHojeIncompleto ? ' *' : ''}</span><strong>${fmtBR(lucroHoje)}</strong></div>`}
       </div>
       ${ehAdmin ? '' : (vendasHojeTodas.length ? `<div style="margin-top:14px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Nº</th><th>Cliente</th><th>Produto</th><th>Vendedor</th></tr></thead><tbody>${vendasHojeTodas.slice().sort((a, b) => (Number(b.numeroVenda) || 0) - (Number(a.numeroVenda) || 0)).map(v => `<tr><td class="stack-title">${escapeHtml(String(v.numeroVenda || '—'))}</td><td data-label="Cliente">${escapeHtml(v.cliente || '—')}</td><td class="intel-muted" data-label="Produto">${escapeHtml(v.produto || '—')}</td><td class="intel-muted" data-label="Vendedor">${escapeHtml(v.vendedor || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="intel-empty" style="margin-top:12px;">Nenhuma venda registrada hoje ainda.</div>')}
-    </div>
+    </div>`}
     <div class="card" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div><div class="card-title">Vendas anotadas</div><div class="card-sub">O valor só entra no faturamento nos meses em que cada pagamento for registrado. Fica na lista até quitar o valor todo.</div></div>
@@ -42964,6 +43049,45 @@ body.theme-dark #view-inteligencia .dashboard-date { background: var(--fine-surf
 #view-inteligencia .dash-stat-strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #view-inteligencia .dash-stat-strip.one { grid-template-columns: minmax(0, 170px); }   /* bloco "Quantidade" dos usuários: curto, não ocupa a linha toda */
 #view-inteligencia .subtab.hidden { display: none !important; }
+/* Vendas do dia (usuários): período, destaques e rankings — sem valores em R$ */
+#view-inteligencia .us-card { padding: 16px 18px; gap: 14px; }
+#view-inteligencia .us-topo { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+#view-inteligencia .us-titulo { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--fine-text, #282828); }
+#view-inteligencia .us-filtros { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#view-inteligencia .us-chips { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--fine-soft-2, #F2F3F5); border: 1px solid var(--fine-border, #E7E7E7); }
+#view-inteligencia .us-chip { border: 0; background: transparent; padding: 0 11px; height: 26px; border-radius: 8px; font-size: 12px; font-weight: 650; color: var(--fine-muted, #757575); cursor: pointer; font-family: inherit; }
+#view-inteligencia .us-chip:hover { color: var(--fine-text, #282828); }
+#view-inteligencia .us-chip.on { background: #fff; color: #B0322F; box-shadow: 0 1px 4px rgba(0,0,0,.12); font-weight: 780; }
+body.theme-dark #view-inteligencia .us-chip.on { background: #3A3A3A; color: #F2A09E; }
+#view-inteligencia .us-select { height: 32px; padding: 0 28px 0 10px; border-radius: 9px; border: 1px solid var(--fine-border, #E7E7E7); background-color: var(--fine-surface, #fff); color: var(--fine-text, #282828); font-size: 12px; font-weight: 600; max-width: 190px; }
+#view-inteligencia .us-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+#view-inteligencia .us-tile { position: relative; padding: 11px 13px 10px; border-radius: 12px; border: 1px solid var(--fine-border, #E7E7E7); background: var(--fine-soft-2, #FBFCFE); overflow: hidden; min-width: 0; }
+#view-inteligencia .us-tile::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--tc, #C9514D); }
+#view-inteligencia .us-tile span { display: block; font-size: 10.5px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--fine-muted, #757575); margin: 0 0 5px; }
+#view-inteligencia .us-tile strong { display: block; font-size: 26px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; color: var(--fine-text, #282828); }
+#view-inteligencia .us-tile strong.us-txt { font-size: 15px; line-height: 1.2; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 4px; margin-bottom: 3px; }
+#view-inteligencia .us-tile small { display: block; margin-top: 5px; font-size: 11px; color: var(--fine-muted, #757575); }
+#view-inteligencia .us-t1 { --tc: #C9514D; } #view-inteligencia .us-t2 { --tc: #D98E2B; } #view-inteligencia .us-t3 { --tc: #3B82C4; } #view-inteligencia .us-t4 { --tc: #2F9E6B; } #view-inteligencia .us-t5 { --tc: #7C5CC4; }
+#view-inteligencia .us-ranks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#view-inteligencia .us-rank { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--fine-border, #E7E7E7); background: var(--fine-surface, #fff); }
+#view-inteligencia .us-rank-tit, #view-inteligencia .us-lista-tit { font-size: 12.5px; font-weight: 780; color: var(--fine-text, #282828); margin-bottom: 9px; }
+#view-inteligencia .us-lista-tit { margin: 2px 0 -4px; }
+#view-inteligencia .us-rank-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+#view-inteligencia .us-pos { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; background: var(--fine-soft-2, #EEF0F2); color: var(--fine-muted, #757575); }
+#view-inteligencia .us-pos.top { background: #FBE8E8; color: #B0322F; }
+#view-inteligencia .us-rank-meio { flex: 1; min-width: 0; }
+#view-inteligencia .us-rank-nome { font-size: 12px; font-weight: 650; color: var(--fine-text, #282828); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 4px; }
+#view-inteligencia .us-bar { height: 6px; border-radius: 6px; background: var(--fine-soft-2, #EEF0F2); overflow: hidden; }
+#view-inteligencia .us-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #E24B4A, #B0322F); }
+#view-inteligencia .us-rank-n { flex: none; font-size: 11.5px; font-weight: 750; color: var(--fine-text, #282828); min-width: 54px; text-align: right; }
+#view-inteligencia .us-vazio { padding: 12px; border-radius: 10px; font-size: 12px; background: var(--fine-soft-2, #FBFCFE); color: var(--fine-muted, #757575); text-align: center; }
+#view-inteligencia .us-mais { margin-top: 8px; font-size: 11px; color: var(--fine-muted, #757575); text-align: center; }
+#view-inteligencia .us-tabela-wrap { overflow-x: hidden; }
+body.theme-dark #view-inteligencia .us-tile, body.theme-dark #view-inteligencia .us-rank, body.theme-dark #view-inteligencia .us-vazio { background: var(--fine-soft, #333); border-color: var(--fine-border, #464646); }
+body.theme-dark #view-inteligencia .us-pos.top { background: rgba(216,108,108,.22); color: #F2A09E; }
+@media (max-width: 1100px) { #view-inteligencia .us-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { #view-inteligencia .us-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } #view-inteligencia .us-ranks { grid-template-columns: 1fr; } #view-inteligencia .us-filtros { width: 100%; } #view-inteligencia .us-select { flex: 1; max-width: none; } #view-inteligencia .us-tile strong { font-size: 22px; } }
+
 /* Cadastro de lojistas: o NOME fica alinhado à esquerda (lido da esquerda para a direita); telefone, CPF/CNPJ, cidade e ações ficam centralizados. */
 #sub-lojista-cadastros table th:first-child,
 #sub-lojista-cadastros table td:first-child { text-align: left !important; }
