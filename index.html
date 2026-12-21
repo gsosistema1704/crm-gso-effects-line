@@ -35403,11 +35403,17 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       } else if (extraRef && cl.custoLitro > 0) {
         footHtml = '<div class="gc-receita-foot">Custo/kg: <b>' + fmt(round2(cl.custoLitro)) + '</b> · Líquido ' + extraRef.label + ': <b>' + fmt(round2(cl.custoLitro * extraRef.mult)) + '</b></div>';
       }
+      // Custo só da matéria-prima (líquido) de toda a produção, sem embalagem.
+      var unBatelada = (temPeso && !temLitro && !temML) ? 'kg' : 'L';
+      var bateladaHtml = cl.custoBatelada > 0
+        ? '<div class="gc-receita-batelada"><span>Matéria-prima da batelada inteira (' + cl.litros.toLocaleString('pt-BR') + ' ' + unBatelada + ')<small>sem embalagem</small></span><b>' + fmt(cl.custoBatelada) + '</b></div>'
+        : '';
       return '<div class="gc-receita-card">' +
         '<div class="gc-receita-head"><b>' + esc(nomeDisplay) + '</b>' + totPill + potePill +
         (isExtra ? '<button type="button" class="gc-mat-chip-x" data-receita-produto-del="' + esc(k) + '" title="Remover produto da lista de Formulação">✕</button>' : '') +
         '</div>' +
         '<div class="gc-receita-chips">' + (chips || '<span class="gc-hint" style="padding:0">Nenhuma matéria-prima selecionada ainda.</span>') + addSel + '</div>' +
+        bateladaHtml +
         footHtml +
         (custoRows ? '<details class="gc-custo-details"><summary>Custo de embalagem e total por formato</summary>' + custoRows + '</details>' : '') +
         '</div>';
@@ -42545,6 +42551,9 @@ body.theme-dark #gso-calc .gc-tabs button.on, body.theme-dark #gso-calc .gc-ml-s
 #gso-calc .gc-mat-chip-x{ border:0 !important; background:none !important; box-shadow:none !important; min-height:0 !important; border-radius:0 !important; color:var(--gcbd) !important; cursor:pointer; font:700 11px inherit; padding:0 0 0 2px; opacity:.6; }
 #gso-calc .gc-mat-chip-x:hover{ opacity:1; }
 #gso-calc .gc-mat-add{ font-size:12px !important; padding:0 0 1px !important; min-height:0 !important; border:0 !important; border-bottom:1px dotted var(--gcln2) !important; border-radius:0 !important; background:none !important; box-shadow:none !important; color:var(--gcmut) !important; font-family:inherit; }
+#gso-calc .gc-receita-batelada{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; margin-top:10px; padding:9px 12px; border-radius:8px; background:var(--gcblbg); color:var(--gcink); font-size:12.5px; font-weight:700; }
+#gso-calc .gc-receita-batelada small{ display:block; font-size:10.5px; font-weight:500; color:var(--gcmut); }
+#gso-calc .gc-receita-batelada b{ font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
 #gso-calc .gc-receita-foot{ margin-top:8px; font-size:11.5px; color:var(--gcmut); }
 #gso-calc .gc-receita-foot b{ color:var(--gcink); }
 
