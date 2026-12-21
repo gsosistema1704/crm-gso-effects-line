@@ -19123,6 +19123,13 @@ function paymentDisplayBase(venda) {
   }
   return (payment || venda.pagamento || '—') + diaPago;
 }
+// Busca por palavras, em qualquer ordem, sem ligar para acentos/pontuação: "alexandre freitas blue moon" acha "Alexandre da Luz Freitas (Blue Moon)".
+function gsoCombina(texto, termo) {
+  const t = nameKey(termo);
+  if (!t) return true;
+  const alvo = nameKey(texto);
+  return t.split(' ').every(p => alvo.includes(p));
+}
 function nameKey(value) {
   return String(value || '')
     .trim()
@@ -19836,6 +19843,19 @@ function vendasVisiveisAoUsuario() {
   const dl = nomesDiretoLabSet();
   return state.vendas.filter(v => !dl.has(nameKey(v.cliente)) && !/mercado\s*livre/i.test(v.pagamento || ''));
 }
+function gsoNomesClientesParaEscolha() {
+  const admin = isAdminUser();
+  const dl = nomesDiretoLabSet();
+  const cadastrados = new Set([...state.clientes, ...(state.fiscais || [])].map(c => nameKey(c && c.nome)));
+  const vistos = new Set(), nomes = [];
+  computeClientes().forEach(c => {
+    const apelidos = (c.apelidos || []).filter(a => cadastrados.has(nameKey(a)));
+    const grupo = [c.nome, ...apelidos];
+    if (!admin && grupo.some(n => dl.has(nameKey(n)))) return;   // Direto Lab continua só para administradores
+    grupo.forEach(n => { const k = nameKey(n); if (k && !vistos.has(k)) { vistos.add(k); nomes.push(n); } });
+  });
+  return nomes.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
 function clientesSugeridosParaUsuario(clis) {
   if (isAdminUser()) return clis;
   const dl = nomesDiretoLabSet();
@@ -19897,7 +19917,10 @@ function computeClientes() {
       const disp = k.startsWith('doc:') ? (canonDoc[k.slice(4)] || nome) : nome;
       map[k] = buildBase(disp, 0, 0, null);
       map[k].doc = k.startsWith('doc:') ? k.slice(4) : '';
+      map[k].apelidos = [];
     }
+    const nk = nameKey(nome);
+    if (nk && nk !== nameKey(map[k].nome) && !map[k].apelidos.some(a => nameKey(a) === nk)) map[k].apelidos.push(nome);
     return map[k];
   };
 
@@ -23491,10 +23514,7 @@ function renderVendas() {
   const revisarFiltro = Boolean(document.getElementById('filterRevisar')?.checked);
   let rows = [...vendasVisiveis].sort(compararVendasPorData);
   if (term) rows = rows.filter(r =>
-    (r.cliente || '').toLowerCase().includes(term) ||
-    (r.produto || '').toLowerCase().includes(term) ||
-    (r.vendedor || '').toLowerCase().includes(term) ||
-    (r.pagamento || '').toLowerCase().includes(term)
+    gsoCombina([r.cliente, r.produto, r.vendedor, r.pagamento].join(' '), term)
   );
   if (dataFiltro) rows = rows.filter(r => dashboardDateKey(r.data) >= dataFiltro);
   if (dataFiltroAte) rows = rows.filter(r => dashboardDateKey(r.data) <= dataFiltroAte);
@@ -24286,10 +24306,7 @@ function renderVendasLojista() {
   // Mesma ordem da lista de Vendas: pela data da venda.
   let rows = [...state.vendasLojista].sort(compararVendasPorData);
   if (term) rows = rows.filter(r =>
-    (r.cliente || '').toLowerCase().includes(term) ||
-    (r.produto || '').toLowerCase().includes(term) ||
-    (r.vendedor || '').toLowerCase().includes(term) ||
-    (r.pagamento || '').toLowerCase().includes(term)
+    gsoCombina([r.cliente, r.produto, r.vendedor, r.pagamento].join(' '), term)
   );
   if (dataFiltro) rows = rows.filter(r => dashboardDateKey(r.data) >= dataFiltro);
   if (dataFiltroAte) rows = rows.filter(r => dashboardDateKey(r.data) <= dataFiltroAte);
@@ -24596,7 +24613,7 @@ function renderLojistasCadastro() {
   let rows = state.lojistas.slice();
   if (term) {
     rows = rows.filter(l =>
-      String(l.nome || '').toLowerCase().includes(term) ||
+      gsoCombina(l.nome, term) ||
       String(l.telefone || '').toLowerCase().includes(term) ||
       String(l.cpf || '').toLowerCase().includes(term) ||
       String(l.cnpj || '').toLowerCase().includes(term)
@@ -30199,7 +30216,7 @@ function aplicarModoLojistaForm() {
   if (pag) Array.from(pag.options).forEach(o => { if (o.value === 'Mercado Livre' || o.text === 'Mercado Livre') { o.hidden = L; o.disabled = L; } });
   if (L) { document.getElementById('f-tipo-venda-row')?.classList.add('hidden'); document.getElementById('nova-recado-btn')?.classList.add('hidden'); }
   updateSaleTypeOptions();
-  const lista = L ? state.lojistas.map(l => l.nome) : clientesSugeridosParaUsuario(computeClientes()).map(c => c.nome);
+  const lista = L ? state.lojistas.map(l => l.nome) : gsoNomesClientesParaEscolha();
   const dl = document.getElementById('clientesList'); if (dl) dl.innerHTML = lista.map(n => `<option value="${escapeHtml(n)}">`).join('');
 }
 // Guarda sku/título do anúncio quando a venda é aberta a partir de "Registrar venda" num
@@ -31907,7 +31924,7 @@ init();
     const valorMin = parseFloat(document.getElementById('filterClienteValor')?.value || 0) || 0;
     let rows = todos;
     if (term) {
-      rows = rows.filter(r => String(r.nome || '').toLowerCase().includes(term) || String(r.telefone || '').toLowerCase().includes(term) || clienteDocResumoCompleto(r.nome).toLowerCase().includes(term));
+      rows = rows.filter(r => gsoCombina([r.nome, ...(r.apelidos || [])].join(' '), term) || String(r.telefone || '').toLowerCase().includes(term) || clienteDocResumoCompleto(r.nome).toLowerCase().includes(term));
     }
     if (status) rows = rows.filter(r => r.status === status);
     if (compra === 'com') rows = rows.filter(r => r.pedidos > 0);
@@ -31944,7 +31961,7 @@ init();
       const tipoBadge = '<span class="cli-tipo-badge cli-tipo-' + tipoLetra.toLowerCase() + '" data-tip="Tipo de cadastro: ' + tipoLabel + '">' + tipoLetra + '</span>';
       return '<tr onclick="gsoToggleMobileCard(event, this)">' +
         '<td data-label="Selecionar"><input type="checkbox" class="chk-unificar-linha" ' + (typeof unificarSelecionados !== 'undefined' && unificarSelecionados.has(nameKey(c.nome)) ? 'checked' : '') + ' onchange="atualizarSelecaoUnificar(this, ' + nomeAttr + ')"></td>' +
-        '<td data-label="Cliente" data-preview="1"><strong>' + esc(c.nome || '—') + '</strong></td>' +
+        '<td data-label="Cliente" data-preview="1"><strong>' + esc(c.nome || '—') + '</strong>' + ((c.apelidos || []).length ? '<small class="cli-apelidos">mesmo CPF/CNPJ: ' + esc(c.apelidos.join(' · ')) + '</small>' : '') + '</td>' +
         '<td data-label="Telefone">' + esc(c.telefone || '—') + '</td>' +
         '<td data-label="CPF/CNPJ">' + esc(doc) + '</td>' +
         '<td data-label="Última compra" data-preview="1">' + (c.ultima && typeof fmtDate === 'function' ? fmtDate(c.ultima) : '—') + '</td>' +
@@ -43436,5 +43453,82 @@ body.theme-dark .unificar-preview { background: rgba(201,60,55,.16) !important; 
   table th, table td { padding: 9px 10px !important; font-size: 12.5px !important; }
 }
 </style>
+<style>
+#gso-sugestoes { position: fixed; z-index: 2147483000; display: none; overflow-y: auto; overflow-x: hidden; padding: 4px; border-radius: 10px; background: #fff; border: 1px solid #D8D8D8; box-shadow: 0 10px 28px rgba(0,0,0,.18); }
+#gso-sugestoes .gso-sug { padding: 8px 10px; border-radius: 7px; font-size: 13px; color: #222; cursor: pointer; overflow-wrap: anywhere; }
+#gso-sugestoes .gso-sug:hover, #gso-sugestoes .gso-sug.on { background: #FBE8E8; color: #8F2826; }
+body.theme-dark #gso-sugestoes { background: #2A2A2A; border-color: #464646; }
+body.theme-dark #gso-sugestoes .gso-sug { color: #F2F2F2; }
+body.theme-dark #gso-sugestoes .gso-sug:hover, body.theme-dark #gso-sugestoes .gso-sug.on { background: rgba(216,108,108,.24); }
+.cli-apelidos { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 500; color: var(--text-2, #757575); white-space: normal !important; overflow-wrap: anywhere; }
+</style>
+<script>
+// Sugestões de nome de cliente/lojista: acha por qualquer palavra, em qualquer ordem (a lista nativa do navegador só achava o texto exatamente na sequência).
+(function () {
+  const LISTAS = ['clientesList', 'lojistas-datalist', 'gc-cli-list'];
+  let box = null, alvo = null, itens = [], sel = -1, escolhendo = false;
+  function preparar(inp) {
+    if (!inp || inp.tagName !== 'INPUT') return false;
+    const l = inp.getAttribute('list');
+    if (l && LISTAS.includes(l)) { inp.dataset.gsoList = l; inp.removeAttribute('list'); inp.setAttribute('autocomplete', 'off'); }
+    return Boolean(inp.dataset.gsoList);
+  }
+  function fechar() { if (box) box.style.display = 'none'; alvo = null; sel = -1; }
+  function escolher(i) {
+    const inp = alvo, nome = itens[i];
+    if (!inp || nome === undefined) return;
+    escolhendo = true;
+    inp.value = nome;
+    fechar();
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    escolhendo = false;
+  }
+  function abrir(inp) {
+    const dl = document.getElementById(inp.dataset.gsoList);
+    if (!dl) return fechar();
+    const termo = inp.value.trim();
+    itens = Array.from(dl.options).map(o => o.value).filter(n => gsoCombina(n, termo)).slice(0, 40);
+    if (!itens.length || (itens.length === 1 && itens[0] === inp.value)) return fechar();
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'gso-sugestoes';
+      document.body.appendChild(box);
+      box.addEventListener('mousedown', e => { e.preventDefault(); const it = e.target.closest('[data-i]'); if (it) escolher(Number(it.dataset.i)); });
+    }
+    alvo = inp; sel = -1;
+    box.innerHTML = itens.map((n, i) => `<div class="gso-sug" data-i="${i}">${escapeHtml(n)}</div>`).join('');
+    const r = inp.getBoundingClientRect();
+    const altura = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+    const abaixo = altura - r.bottom;
+    box.style.display = 'block';
+    box.style.left = r.left + 'px';
+    box.style.width = r.width + 'px';
+    box.scrollTop = 0;
+    if (abaixo < 180 && r.top > abaixo) {
+      box.style.top = 'auto'; box.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+      box.style.maxHeight = Math.min(260, r.top - 12) + 'px';
+    } else {
+      box.style.bottom = 'auto'; box.style.top = (r.bottom + 4) + 'px';
+      box.style.maxHeight = Math.max(120, Math.min(260, abaixo - 12)) + 'px';
+    }
+  }
+  document.addEventListener('focusin', e => { if (preparar(e.target)) abrir(e.target); });
+  document.addEventListener('input', e => { if (!escolhendo && preparar(e.target)) abrir(e.target); }, true);
+  document.addEventListener('focusout', e => { if (e.target === alvo) fechar(); });
+  document.addEventListener('keydown', e => {
+    if (!alvo || e.target !== alvo) return;
+    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); return fechar(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length;
+      Array.from(box.children).forEach((el, i) => el.classList.toggle('on', i === sel));
+      box.children[sel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && sel >= 0) { e.preventDefault(); e.stopPropagation(); escolher(sel); }
+  }, true);
+  window.addEventListener('scroll', e => { if (alvo && box && e.target !== box) fechar(); }, true);
+  window.addEventListener('resize', () => { if (alvo) abrir(alvo); });
+})();
+</script>
 </body>
 </html>
