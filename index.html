@@ -35357,7 +35357,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       });
       // tamanhos só de referência (ainda não vendidos): mostram só o valor do líquido
       var refs = [];
-      if (temLitro || temML || tamanhosCatalogo.length === 0) refs = [['5L', 5], ['1L', 1], ['100mL', 0.1], ['1.100mL', 1.1]];
+      if (temLitro || temML || tamanhosCatalogo.length === 0) refs = [['5L', 5], ['1L', 1], ['1.100mL', 1.1]];
       if (extraRef) refs.push([extraRef.label, extraRef.mult]);
       refs.forEach(function (rf) {
         if (cl.custoLitro > 0 && !linhas.some(function (l) { return l.tam === rf[0]; })) linhas.push({ tam: rf[0], ck: null, liq: round2(cl.custoLitro * rf[1]), emb: null, total: null, ordem: rf[1] });
@@ -35379,31 +35379,40 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       var unBatelada = pesoSo ? 'kg' : 'L';
       var bateladaHtml = '';
       if (cl.custoBatelada > 0) {
-        var tamEnv = tamanhos.indexOf('5L') >= 0 ? '5L' : (tamanhos.indexOf('1L') >= 0 ? '1L' : (tamanhosCatalogo[0] || '5L'));
-        var porEmb = qtdEquivalenteDe(tamEnv);
-        var n = porEmb > 0 ? Math.floor(cl.litros / porEmb + 0.001) : 0;
-        var pc = custoInfo(keyOf(nomeDisplay, tamEnv));
-        // caixa: cada galão de 5L é 1/4 de caixa; cada garrafa de 1L é 1/6
-        var porCaixa = tamEnv === '5L' ? 4 : (tamEnv === '1L' ? 6 : 0);
+        // envases da batelada: galões de 5 L e/ou garrafas de 1 L; quem não tem nenhum usa o tamanho vendido
+        var envases = ['5L', '1L'].filter(function (t) { return tamanhos.indexOf(t) >= 0; });
+        if (!envases.length) envases = [tamanhosCatalogo[0] || '5L'];
         var mats = materiais();
-        var vGar = n * (Number(pc.garrafa) || 0), vRot = n * (Number(pc.rotulo) || 0);
-        var vCx = porCaixa ? n / porCaixa * (Number(tamEnv === '5L' ? mats.cx5 : mats.cx1) || 0) : n * (Number(pc.caixa) || 0);
-        var vOut = n * (Number(pc.outros) || 0);
-        var embBat = round2(vGar + vRot + vCx + vOut);
-        var nomeEmb = tamEnv === '5L' ? 'galões de 5 L' : (tamEnv === '1L' ? 'garrafas de 1 L' : (/g$/i.test(tamEnv) ? 'potes de ' + tamEnv : 'frascos de ' + tamEnv));
         var item = function (rotulo, v) { return '<span>' + rotulo + ' <b>' + fmt(round2(v)) + '</b></span>'; };
+        var boxes = '', detalhes = '';
+        envases.forEach(function (tamEnv) {
+          var porEmb = qtdEquivalenteDe(tamEnv);
+          var n = porEmb > 0 ? Math.floor(cl.litros / porEmb + 0.001) : 0;
+          if (!n) return;
+          var pc = custoInfo(keyOf(nomeDisplay, tamEnv));
+          // caixa: cada galão de 5L é 1/4 de caixa; cada garrafa de 1L é 1/6
+          var porCaixa = tamEnv === '5L' ? 4 : (tamEnv === '1L' ? 6 : 0);
+          var vGar = n * (Number(pc.garrafa) || 0), vRot = n * (Number(pc.rotulo) || 0);
+          var vCx = porCaixa ? n / porCaixa * (Number(tamEnv === '5L' ? mats.cx5 : mats.cx1) || 0) : n * (Number(pc.caixa) || 0);
+          var vOut = n * (Number(pc.outros) || 0);
+          var embBat = round2(vGar + vRot + vCx + vOut);
+          var qtd = n.toLocaleString('pt-BR');
+          var curto = tamEnv === '5L' ? '5 L' : (tamEnv === '1L' ? '1 L' : tamEnv);
+          var nomeEmb = tamEnv === '5L' ? 'galões de 5 L' : (tamEnv === '1L' ? 'garrafas de 1 L' : (/g$/i.test(tamEnv) ? 'potes de ' + tamEnv : 'frascos de ' + tamEnv));
+          boxes += '<div class="gc-bat-box full"><span>Com embalagem ' + curto + '</span><b>' + fmt(round2(cl.custoBatelada + embBat)) + '</b><small>' + qtd + ' ' + nomeEmb + '</small></div>';
+          detalhes += '<div class="gc-bat-det"><em>' + curto + ':</em>' +
+            item(qtd + (/g$/i.test(tamEnv) ? ' potes' : ' garrafas'), vGar) +
+            item(qtd + ' rótulos', vRot) +
+            (vCx > 0 ? item(porCaixa ? (n / porCaixa).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' caixas' : 'caixas', vCx) : '') +
+            (vOut > 0 ? item('outros', vOut) : '') +
+            item('embalagem', embBat) +
+          '</div>';
+        });
         bateladaHtml =
           '<div class="gc-bat">' +
             '<div class="gc-bat-box"><span>Só matéria-prima</span><b>' + fmt(cl.custoBatelada) + '</b><small>batelada de ' + cl.litros.toLocaleString('pt-BR') + ' ' + unBatelada + '</small></div>' +
-            (n > 0 ? '<div class="gc-bat-box full"><span>Com embalagem</span><b>' + fmt(round2(cl.custoBatelada + embBat)) + '</b><small>' + n.toLocaleString('pt-BR') + ' ' + nomeEmb + '</small></div>' : '') +
-          '</div>' +
-          (n > 0 ? '<div class="gc-bat-det">' +
-            item(n.toLocaleString('pt-BR') + (/g$/i.test(tamEnv) ? ' potes' : ' garrafas'), vGar) +
-            item(n.toLocaleString('pt-BR') + ' rótulos', vRot) +
-            (vCx > 0 ? item(porCaixa ? (n / porCaixa).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' caixas' : 'caixas', vCx) : '') +
-            (vOut > 0 ? item('outros', vOut) : '') +
-            item('Total da embalagem', embBat) +
-          '</div>' : '');
+            boxes +
+          '</div>' + detalhes;
       }
       return '<div class="gc-receita-card">' +
         '<div class="gc-receita-head"><b>' + esc(nomeDisplay) + '</b>' + totPill + potePill +
@@ -42546,13 +42555,14 @@ body.theme-dark #gso-calc .gc-tabs button.on, body.theme-dark #gso-calc .gc-ml-s
 #gso-calc .gc-mat-add{ font-size:12px !important; padding:0 0 1px !important; min-height:0 !important; border:0 !important; border-bottom:1px dotted var(--gcln2) !important; border-radius:0 !important; background:none !important; box-shadow:none !important; color:var(--gcmut) !important; font-family:inherit; }
 #gso-calc .gc-receita-tit{ margin:14px 0 6px; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--gcfnt); }
 #gso-calc .gc-receita-head + .gc-receita-tit{ margin-top:0; }
-#gso-calc .gc-bat{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:14px; }
-#gso-calc .gc-bat-box{ border:1px solid var(--gcln); border-radius:10px; padding:10px 14px; background:var(--gcsf); }
+#gso-calc .gc-bat{ display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+#gso-calc .gc-bat-box{ flex:1 1 125px; max-width:175px; min-width:0; border:1px solid var(--gcln); border-radius:9px; padding:6px 10px; background:var(--gcsf); }
 #gso-calc .gc-bat-box.full{ background:var(--gcblbg); border-color:transparent; }
-#gso-calc .gc-bat-box span{ display:block; font-size:11.5px; font-weight:600; color:var(--gcmut); }
-#gso-calc .gc-bat-box b{ display:block; font-size:20px; font-weight:800; color:var(--gcink); font-variant-numeric:tabular-nums; }
-#gso-calc .gc-bat-box small{ display:block; font-size:10.5px; color:var(--gcmut); }
-#gso-calc .gc-bat-det{ display:flex; flex-wrap:wrap; gap:3px 16px; margin-top:7px; font-size:11.5px; color:var(--gcmut); }
+#gso-calc .gc-bat-box span{ display:block; font-size:10.5px; font-weight:600; color:var(--gcmut); }
+#gso-calc .gc-bat-box b{ display:block; font-size:15.5px; font-weight:800; color:var(--gcink); font-variant-numeric:tabular-nums; }
+#gso-calc .gc-bat-box small{ display:block; font-size:10px; color:var(--gcmut); }
+#gso-calc .gc-bat-det{ display:flex; flex-wrap:wrap; gap:2px 12px; margin-top:6px; font-size:11px; color:var(--gcmut); }
+#gso-calc .gc-bat-det em{ font-style:normal; font-weight:700; color:var(--gcink); min-width:24px; }
 #gso-calc .gc-bat-det b{ color:var(--gcink); font-variant-numeric:tabular-nums; }
 #gso-calc .gc-ct-litro{ font-size:11.5px; color:var(--gcmut); margin-bottom:4px; }
 #gso-calc .gc-ct-litro b{ color:var(--gcink); }
