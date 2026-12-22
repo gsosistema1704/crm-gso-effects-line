@@ -33487,12 +33487,7 @@ body.theme-dark #gso-calc{ --gcbg:#1f1f1f; --gcsf:#272727; --gcink:#F4F4F4; --gc
 #gso-calc .gc-warn-cell{ text-align:center; }
 #gso-calc .gc-warn-ico{ display:inline-block; font-size:14px; cursor:help; }
 #gso-calc .gc-tag-auto, #gso-calc-dr .gc-tag-auto{ display:inline-block; font:700 9px inherit; font-family:inherit; letter-spacing:.06em; text-transform:uppercase; color:#1E7A46; background:rgba(30,122,70,.12); border-radius:20px; padding:2px 7px; margin-right:6px; vertical-align:middle; }
-#gso-calc .gc-tag-fixo, #gso-calc-dr .gc-tag-fixo{ display:inline-block; font:700 9px inherit; font-family:inherit; letter-spacing:.06em; text-transform:uppercase; color:#9A5B00; background:rgba(230,150,20,.18); border-radius:20px; padding:2px 7px; margin-right:6px; vertical-align:middle; }
 #gso-calc .gc-auto-reset, #gso-calc-dr .gc-auto-reset{ margin-right:8px; font-size:11px !important; }
-#gso-calc .gc-fixos-box{ background:rgba(230,150,20,.10); border:1px solid rgba(230,150,20,.35); border-radius:12px; padding:12px 14px; margin-bottom:14px; font-size:12.5px; }
-#gso-calc .gc-fixos-box b.t{ display:block; margin-bottom:6px; }
-#gso-calc .gc-fixos-item{ display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:3px 0; }
-#gso-calc .gc-fixos-ok{ background:rgba(30,122,70,.10); border:1px solid rgba(30,122,70,.3); border-radius:12px; padding:9px 14px; margin-bottom:14px; font-size:12.5px; color:#1E7A46; }
 #gso-calc .gc-lnk{ border:0 !important; background:none !important; box-shadow:none !important; min-height:0 !important; border-radius:0 !important; font:600 12px inherit; font-family:inherit; color:var(--gcink) !important; text-decoration:underline; text-underline-offset:3px; cursor:pointer; padding:0 !important; }
 #gso-calc .gc-mp-del{ border:0 !important; background:none !important; box-shadow:none !important; min-height:0 !important; border-radius:0 !important; font:700 11px inherit; font-family:inherit; color:var(--gcbd) !important; cursor:pointer; padding:0 0 0 6px; opacity:.75; }
 #gso-calc .gc-mp-del:hover{ opacity:1; }
@@ -35249,36 +35244,6 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   function mpSpan(tipo, chave, val) {
     return '<span data-mp="' + tipo + ':' + chave + '" style="border-bottom:1px dotted var(--gcfnt);cursor:text;font-weight:700;font-variant-numeric:tabular-nums">' + inVal(val) + '</span>';
   }
-  // Lista os formatos que têm custo FIXO (digitado à mão) — esses não acompanham as matérias-primas.
-  function fixosLista() {
-    var out = [];
-    Object.keys(store.custos || {}).forEach(function (k) {
-      var ci = custoInfo(k); if (!ci.temFixo) return;
-      var au = custoInfo(k, true);
-      var campos = [];
-      ['liquido', 'garrafa', 'caixa', 'rotulo', 'outros'].forEach(function (f) { if (ci.fixos[f]) campos.push({ liquido: 'líquido', garrafa: 'garrafa', caixa: 'caixa', rotulo: 'rótulo', outros: 'outros' }[f]); });
-      out.push({ k: k, campos: campos, total: ci.total, auto: au.total });
-    });
-    return out;
-  }
-  function fixosBoxHTML() {
-    var l = fixosLista();
-    if (!l.length) return '<div class="gc-fixos-ok">✓ Todos os custos estão <b>automáticos</b>: mudou uma matéria-prima ou embalagem, o custo de todos os produtos (aqui e na Estratégia) atualiza sozinho.</div>';
-    return '<div class="gc-fixos-box"><b class="t">' + l.length + ' formato(s) com custo FIXO (digitado à mão) — não acompanham as matérias-primas</b>' +
-      l.map(function (x) {
-        var dif = (x.total != null && x.auto != null) ? ' · hoje ' + fmt(x.total) + ' · automático ' + fmt(x.auto) : '';
-        return '<div class="gc-fixos-item"><span><b>' + esc(x.k.replace('|', ' ')) + '</b> — fixo: ' + esc(x.campos.join(', ')) + dif + '</span>' +
-          '<button type="button" class="gc-lnk" data-fixo-open="' + esc(x.k) + '">Ver / editar</button>' +
-          '<button type="button" class="gc-lnk" data-fixo-auto="' + esc(x.k) + '">↺ voltar ao automático</button></div>';
-      }).join('') + '</div>';
-  }
-  function fixoVoltarAuto(k) {
-    if (!store.custos || !store.custos[k]) return;
-    var ci = custoInfo(k), au = custoInfo(k, true);
-    if (!window.confirm('Voltar "' + k.replace('|', ' ') + '" para o custo automático?\n\nHoje: ' + fmt(ci.total) + '\nAutomático: ' + fmt(au.total) + '\n\nOs valores digitados à mão (' + ['liquido', 'garrafa', 'caixa', 'rotulo', 'outros'].filter(function (f) { return ci.fixos[f]; }).join(', ') + ') serão apagados.')) return;
-    delete store.custos[k];
-    save(); renderFormulacao(); renderEstrategia(); refreshResultado();
-  }
   function mpCardHTML() {
     var p = insumos(), m = materiais();
     var bat = params().batelada || BATELADA_L_DEFAULT;
@@ -35379,53 +35344,84 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
             (sobraG > 0 ? ' · Sobra de ' + sobraG + ' g' : '') + '</span>';
         }
       }
+      // Tabela única de custo por tamanho (líquido, embalagem, total).
+      var pesoSo = temPeso && !temLitro && !temML;
       var tamanhos = tamanhosCatalogo.slice();
       (TAMANHOS_EXTRA_CUSTO[k] || []).forEach(function (t) { if (tamanhos.indexOf(t) < 0) tamanhos.push(t); });
       // Referência "1L + 100ml de brinde": embalagem de 1L (mesma garrafa) + custo do
       // líquido pra 1,1L — só faz sentido pra produtos que realmente usam garrafa de 1L/5L.
       if (temLitro && tamanhos.indexOf('1.100mL') < 0) tamanhos.push('1.100mL');
-      var custoRows = tamanhos.map(function (tam) {
-        var ck = keyOf(nomeDisplay, tam); var ci = custoInfo(ck);
-        return '<div class="gc-custo-row"><span class="gc-custo-tam">' + esc(tam) + (ci.temFixo ? ' <span class="gc-tag-fixo" title="Tem valor digitado à mão: não acompanha sozinho">fixo</span>' : '') + '</span>' +
-          '<span class="gc-custo-item"><i>Embalagem</i><b>' + fmt(ci.embalagem) + '</b></span>' +
-          '<span class="gc-custo-item"><i>Custo total</i><b>' + fmt(ci.total) + '</b></span>' +
-          '<button type="button" class="gc-lnk" data-open-custo="' + esc(ck) + '">Editar</button></div>';
-      }).join('');
-      // Mostra o custo de referência em L, 5L, 1L, 100mL e 1.100mL pra qualquer produto medido
-      // em litro ou mL (Palco, Snow, Top Up Lentes etc.), mesmo que o catálogo dele só tenha
-      // um desses tamanhos — assim dá pra comparar custo em qualquer escala. Produtos só em
-      // gramas (ex.: Top Up Limpeza a Seco) não usam litro nenhum: mostram só "Custo/kg" e o
-      // próprio tamanho vendido, sem os valores em L/mL que não fazem sentido pra eles.
-      var extraRefHtml = (extraRef && cl.custoLitro > 0) ? (' · Líquido ' + extraRef.label + ': <b>' + fmt(round2(cl.custoLitro * extraRef.mult)) + '</b>') : '';
-      var footHtml = '';
-      if (temLitro || temML || tamanhosCatalogo.length === 0) {
-        footHtml = '<div class="gc-receita-foot">Custo/L: <b>' + (cl.custoLitro > 0 ? fmt(round2(cl.custoLitro)) : '—') + '</b> · Líquido 5L: <b>' + liq5 + '</b> · Líquido 1L: <b>' + liq1 + '</b> · Líquido 100mL: <b>' + liq100ml + '</b> · Líquido 1.100mL: <b>' + liq1100ml + '</b>' + extraRefHtml + '</div>';
-      } else if (extraRef && cl.custoLitro > 0) {
-        footHtml = '<div class="gc-receita-foot">Custo/kg: <b>' + fmt(round2(cl.custoLitro)) + '</b> · Líquido ' + extraRef.label + ': <b>' + fmt(round2(cl.custoLitro * extraRef.mult)) + '</b></div>';
-      }
-      // Custo só da matéria-prima (líquido) de toda a produção, sem embalagem.
-      var unBatelada = (temPeso && !temLitro && !temML) ? 'kg' : 'L';
-      var bateladaHtml = cl.custoBatelada > 0
-        ? '<div class="gc-receita-batelada"><span>Matéria-prima da batelada inteira (' + cl.litros.toLocaleString('pt-BR') + ' ' + unBatelada + ')<small>sem embalagem</small></span><b>' + fmt(cl.custoBatelada) + '</b></div>'
+      var linhas = tamanhos.map(function (tam) {
+        var ck = keyOf(nomeDisplay, tam), ci = custoInfo(ck);
+        return { tam: tam, ck: ck, liq: ci.liquido, emb: ci.embalagem, total: ci.total, ordem: tam === '1.100mL' ? 1.1 : qtdEquivalenteDe(tam) };
+      });
+      // tamanhos só de referência (ainda não vendidos): mostram só o valor do líquido
+      var refs = [];
+      if (temLitro || temML || tamanhosCatalogo.length === 0) refs = [['5L', 5], ['1L', 1], ['100mL', 0.1], ['1.100mL', 1.1]];
+      if (extraRef) refs.push([extraRef.label, extraRef.mult]);
+      refs.forEach(function (rf) {
+        if (cl.custoLitro > 0 && !linhas.some(function (l) { return l.tam === rf[0]; })) linhas.push({ tam: rf[0], ck: null, liq: round2(cl.custoLitro * rf[1]), emb: null, total: null, ordem: rf[1] });
+      });
+      linhas.sort(function (a, b) { return b.ordem - a.ordem; });
+      var cel = function (v) { return v == null ? '—' : fmt(v); };
+      var tabelaHtml = linhas.length
+        ? '<div class="gc-ct">' +
+            '<div class="gc-ct-r h"><span>Tamanho</span><span>Líquido</span><span>Embalagem</span><span>Total</span><span></span></div>' +
+            linhas.map(function (l) {
+              return '<div class="gc-ct-r"><span>' + esc(l.tam) + '</span><span>' + cel(l.liq) + '</span><span>' + cel(l.emb) + '</span><span><b>' + cel(l.total) + '</b></span><span>' +
+                (l.ck ? '<button type="button" class="gc-lnk" data-open-custo="' + esc(l.ck) + '">Editar</button>' : '') + '</span></div>';
+            }).join('') +
+          '</div>'
         : '';
+      var porUnid = cl.custoLitro > 0 ? '<div class="gc-ct-litro">Líquido por ' + (pesoSo ? 'kg' : 'litro') + ': <b>' + fmt(round2(cl.custoLitro)) + '</b></div>' : '';
+
+      // Batelada inteira: só matéria-prima e já envasada (garrafas, rótulos e caixas).
+      var unBatelada = pesoSo ? 'kg' : 'L';
+      var bateladaHtml = '';
+      if (cl.custoBatelada > 0) {
+        var tamEnv = tamanhos.indexOf('5L') >= 0 ? '5L' : (tamanhos.indexOf('1L') >= 0 ? '1L' : (tamanhosCatalogo[0] || '5L'));
+        var porEmb = qtdEquivalenteDe(tamEnv);
+        var n = porEmb > 0 ? Math.floor(cl.litros / porEmb + 0.001) : 0;
+        var pc = custoInfo(keyOf(nomeDisplay, tamEnv));
+        // caixa: cada galão de 5L é 1/4 de caixa; cada garrafa de 1L é 1/6
+        var porCaixa = tamEnv === '5L' ? 4 : (tamEnv === '1L' ? 6 : 0);
+        var mats = materiais();
+        var vGar = n * (Number(pc.garrafa) || 0), vRot = n * (Number(pc.rotulo) || 0);
+        var vCx = porCaixa ? n / porCaixa * (Number(tamEnv === '5L' ? mats.cx5 : mats.cx1) || 0) : n * (Number(pc.caixa) || 0);
+        var vOut = n * (Number(pc.outros) || 0);
+        var embBat = round2(vGar + vRot + vCx + vOut);
+        var nomeEmb = tamEnv === '5L' ? 'galões de 5 L' : (tamEnv === '1L' ? 'garrafas de 1 L' : (/g$/i.test(tamEnv) ? 'potes de ' + tamEnv : 'frascos de ' + tamEnv));
+        var item = function (rotulo, v) { return '<span>' + rotulo + ' <b>' + fmt(round2(v)) + '</b></span>'; };
+        bateladaHtml =
+          '<div class="gc-bat">' +
+            '<div class="gc-bat-box"><span>Só matéria-prima</span><b>' + fmt(cl.custoBatelada) + '</b><small>batelada de ' + cl.litros.toLocaleString('pt-BR') + ' ' + unBatelada + '</small></div>' +
+            (n > 0 ? '<div class="gc-bat-box full"><span>Com embalagem</span><b>' + fmt(round2(cl.custoBatelada + embBat)) + '</b><small>' + n.toLocaleString('pt-BR') + ' ' + nomeEmb + '</small></div>' : '') +
+          '</div>' +
+          (n > 0 ? '<div class="gc-bat-det">' +
+            item(n.toLocaleString('pt-BR') + (/g$/i.test(tamEnv) ? ' potes' : ' garrafas'), vGar) +
+            item(n.toLocaleString('pt-BR') + ' rótulos', vRot) +
+            (vCx > 0 ? item(porCaixa ? (n / porCaixa).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' caixas' : 'caixas', vCx) : '') +
+            (vOut > 0 ? item('outros', vOut) : '') +
+            item('Total da embalagem', embBat) +
+          '</div>' : '');
+      }
       return '<div class="gc-receita-card">' +
         '<div class="gc-receita-head"><b>' + esc(nomeDisplay) + '</b>' + totPill + potePill +
         (isExtra ? '<button type="button" class="gc-mat-chip-x" data-receita-produto-del="' + esc(k) + '" title="Remover produto da lista de Formulação">✕</button>' : '') +
         '</div>' +
+        '<div class="gc-receita-tit">Receita</div>' +
         '<div class="gc-receita-chips">' + (chips || '<span class="gc-hint" style="padding:0">Nenhuma matéria-prima selecionada ainda.</span>') + addSel + '</div>' +
         bateladaHtml +
-        footHtml +
-        (custoRows ? '<details class="gc-custo-details"><summary>Custo de embalagem e total por formato</summary>' + custoRows + '</details>' : '') +
+        (tabelaHtml ? '<div class="gc-receita-tit">Custo por unidade</div>' + porUnid + tabelaHtml : '') +
         '</div>';
     }).join('');
-    return fixosBoxHTML() +
-      '<div class="gc-blk" style="margin-bottom:14px">' +
+    return '<div class="gc-blk" style="margin-bottom:14px">' +
         '<h2>Matérias-primas <span>valor por litro ou kg · usadas nas receitas abaixo</span></h2>' +
         '<div class="gc-mp-grid">' + insHtml + '</div>' +
         addBtn +
       '</div>' +
       '<div class="gc-blk" style="margin-bottom:14px">' +
-        '<h2>Embalagens <span>custo fixo por unidade de garrafa, caixa e rótulo</span></h2>' +
+        '<h2>Embalagens <span>preço por unidade de garrafa, caixa e rótulo</span></h2>' +
         '<div class="gc-mp-emb-grid">' +
           '<div class="gc-mp-emb-col"><div class="gc-mp-emb-col-h">5L</div>' + matColHtml(matDefs5, false) + '</div>' +
           '<div class="gc-mp-emb-col"><div class="gc-mp-emb-col-h">1L</div>' + matColHtml(matDefs1, false) + '</div>' +
@@ -35436,7 +35432,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
         '<h2>Receitas por produto <span>batelada de ' + bat + 'L · clique em um valor para editar</span></h2>' +
         '<div class="gc-receita-list">' + cards + '</div>' +
         (addProdutoSel ? '<div style="margin-top:10px">' + addProdutoSel + '</div>' : '') +
-        '<div class="gc-hint" style="margin-top:10px">Custo do líquido = (soma das quantidades × valor por unidade) ÷ batelada × litros da embalagem. Para 5L: líquido + garrafa/tampa 5L + rótulo 5L + 1/4 da caixa 5L · Para 1L: líquido + garrafa/tampa 1L + rótulo 1L + 1/6 da caixa 1L. Ajustes manuais por produto (na ficha) têm prioridade. Produtos adicionados manualmente (não medidos em litros) não usam essa conta de batelada.</div>' +
+        '<div class="gc-hint" style="margin-top:10px">Embalagem de 5 L = garrafa + rótulo + 1/4 da caixa · de 1 L = garrafa + rótulo + 1/6 da caixa.</div>' +
       '</div>';
   }
 
@@ -35586,7 +35582,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
         : '';
       return '<tr data-f="' + esc(fParts.join('|')) + '">' +
         '<td>' + esc(d.r.produto) + '</td><td>' + esc(d.r.tamanho) + '</td><td>' + esc(d.aroma || 'Neutro') + '</td>' +
-        '<td class="num">' + fmt(d.ci.total) + (d.ci.temFixo ? ' <span class="gc-tag-fixo" title="Este custo tem valor digitado à mão (fixo): não acompanha sozinho as matérias-primas. Abra Composição para voltar ao automático.">fixo</span>' : '') + '</td>' +
+        '<td class="num">' + fmt(d.ci.total) + '</td>' +
         '<td class="num" data-ed="tab" data-campo="' + UI.estrTabela + '" data-k="' + esc(d.k) + '">' + fmt(d.preco) + '</td>' +
         sugeridoHtml +
         '<td class="num">' + (d.lucro == null ? '<span class="gc-dot gray" title="Sem lucro calculado"></span>' : '<span class="gc-margem-val ' + (d.margemSt ? d.margemSt.cls : 'gray') + '" title="Lucro em R$ por unidade (preço − custo − fiscal' + (UI.estrTaxaFin ? ' − taxa financeira' : '') + ')">' + fmt(d.lucro) + '</span>') + '</td>' +
@@ -35689,8 +35685,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
     function tagCampo(campo) {
       if (campo !== 'outros' && !ci.fixos[campo]) return '<span class="gc-tag-auto" title="Acompanha as matérias-primas / materiais de embalagem sozinho">automático</span>';
       if (!ci.fixos[campo]) return '';
-      return '<span class="gc-tag-fixo" title="Valor digitado à mão: NÃO acompanha as matérias-primas">fixo</span>' +
-        '<button type="button" class="gc-lnk gc-auto-reset" data-auto-reset="' + esc(campo) + '" title="Apagar o valor fixo e voltar a calcular sozinho">↺ automático</button>';
+      return '<button type="button" class="gc-lnk gc-auto-reset" data-auto-reset="' + esc(campo) + '" title="Apagar o valor digitado e voltar a calcular sozinho">↺ automático</button>';
     }
     var html =
       (temPreco ? '<div style="font:700 10px inherit;letter-spacing:.14em;color:var(--gcfnt);margin:2px 0 6px">PREÇO E MARGEM</div><div id="gc-cp-wrap">' + precoMargemHTML(opts.preco, ci, taxaFinAtiva) + '</div>' : '') +
@@ -35708,7 +35703,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       '<div class="gc-kv"><span class="l">Aromas permitidos</span><b><input id="gc-ar-lista" type="text" value="' + esc(ac.lista.join(', ')) + '" style="width:180px;border:1px solid var(--gcln2);border-radius:7px;padding:4px 8px;font:600 12px inherit;font-family:inherit;background:var(--gcsf);color:var(--gcink)"></b></div>' +
       '<div class="gc-kv"><span class="l">Permite cadastrar novo aroma?</span><b><label style="cursor:pointer"><input type="checkbox" id="gc-ar-novo"' + (ac.novo ? ' checked' : '') + '> Sim</label></b></div>' +
       '<div class="gc-row"><button class="gc-btn dark" id="gc-ar-save" data-k="' + esc(nome) + '">Salvar aromas</button></div>' +
-      '<div class="gc-hint" style="margin-top:10px">Preços são editados na aba Estratégia. ' + 'Campos <b>automáticos</b> acompanham sozinhos as matérias-primas (Formulação) e os materiais de embalagem. Só vira valor <b>fixo</b> o que você digitar diferente do cálculo; use "↺ automático" para voltar.' + '</div>';
+      '<div class="gc-hint" style="margin-top:10px">Preços são editados na aba Estratégia. ' + 'Campos <b>automáticos</b> acompanham sozinhos as matérias-primas (Formulação) e os materiais de embalagem. O que você digitar diferente do cálculo fica guardado; use "↺ automático" para voltar.' + '</div>';
     drOpen(nome + ' ' + tam + ' — composição', html);
     function bindCpTaxaFin() {
       var cb = $('#gc-cp-taxafin');
@@ -37124,8 +37119,6 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       var szap = t.closest('[data-sim-zap]'); if (szap) { copiarSim(szap.dataset.simZap); return; }
       var sdel = t.closest('[data-sim-del]'); if (sdel) { store.sims = (store.sims || []).filter(function (s) { return s.id !== sdel.dataset.simDel; }); save(); renderPedido(); return; }
       var oc = t.closest('[data-open-custo]'); if (oc) { abrirProduto(oc.dataset.openCusto); return; }
-      var fo = t.closest('[data-fixo-open]'); if (fo) { abrirProduto(fo.dataset.fixoOpen); return; }
-      var fa = t.closest('[data-fixo-auto]'); if (fa) { fixoVoltarAuto(fa.dataset.fixoAuto); return; }
       var det = t.closest('[data-prod-det]'); if (det) {
         var detPreco = det.dataset.prodPreco;
         abrirProduto(det.dataset.prodDet, { k: det.dataset.prodK || null, preco: (detPreco != null && detPreco !== '') ? num(detPreco) : null });
@@ -42551,11 +42544,24 @@ body.theme-dark #gso-calc .gc-tabs button.on, body.theme-dark #gso-calc .gc-ml-s
 #gso-calc .gc-mat-chip-x{ border:0 !important; background:none !important; box-shadow:none !important; min-height:0 !important; border-radius:0 !important; color:var(--gcbd) !important; cursor:pointer; font:700 11px inherit; padding:0 0 0 2px; opacity:.6; }
 #gso-calc .gc-mat-chip-x:hover{ opacity:1; }
 #gso-calc .gc-mat-add{ font-size:12px !important; padding:0 0 1px !important; min-height:0 !important; border:0 !important; border-bottom:1px dotted var(--gcln2) !important; border-radius:0 !important; background:none !important; box-shadow:none !important; color:var(--gcmut) !important; font-family:inherit; }
-#gso-calc .gc-receita-batelada{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; margin-top:10px; padding:9px 12px; border-radius:8px; background:var(--gcblbg); color:var(--gcink); font-size:12.5px; font-weight:700; }
-#gso-calc .gc-receita-batelada small{ display:block; font-size:10.5px; font-weight:500; color:var(--gcmut); }
-#gso-calc .gc-receita-batelada b{ font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
-#gso-calc .gc-receita-foot{ margin-top:8px; font-size:11.5px; color:var(--gcmut); }
-#gso-calc .gc-receita-foot b{ color:var(--gcink); }
+#gso-calc .gc-receita-tit{ margin:14px 0 6px; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--gcfnt); }
+#gso-calc .gc-receita-head + .gc-receita-tit{ margin-top:0; }
+#gso-calc .gc-bat{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:14px; }
+#gso-calc .gc-bat-box{ border:1px solid var(--gcln); border-radius:10px; padding:10px 14px; background:var(--gcsf); }
+#gso-calc .gc-bat-box.full{ background:var(--gcblbg); border-color:transparent; }
+#gso-calc .gc-bat-box span{ display:block; font-size:11.5px; font-weight:600; color:var(--gcmut); }
+#gso-calc .gc-bat-box b{ display:block; font-size:20px; font-weight:800; color:var(--gcink); font-variant-numeric:tabular-nums; }
+#gso-calc .gc-bat-box small{ display:block; font-size:10.5px; color:var(--gcmut); }
+#gso-calc .gc-bat-det{ display:flex; flex-wrap:wrap; gap:3px 16px; margin-top:7px; font-size:11.5px; color:var(--gcmut); }
+#gso-calc .gc-bat-det b{ color:var(--gcink); font-variant-numeric:tabular-nums; }
+#gso-calc .gc-ct-litro{ font-size:11.5px; color:var(--gcmut); margin-bottom:4px; }
+#gso-calc .gc-ct-litro b{ color:var(--gcink); }
+#gso-calc .gc-ct{ max-width:620px; }
+#gso-calc .gc-ct-r{ display:grid; grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,1.1fr)) 44px; gap:6px; align-items:center; padding:5px 0; border-bottom:1px solid var(--gcln); font-size:12px; font-variant-numeric:tabular-nums; }
+#gso-calc .gc-ct-r:last-child{ border-bottom:0; }
+#gso-calc .gc-ct-r span{ text-align:right; white-space:nowrap; }
+#gso-calc .gc-ct-r span:first-child{ text-align:left; font-weight:700; }
+#gso-calc .gc-ct-r.h span{ font-size:10px; font-weight:700; color:var(--gcfnt); text-transform:uppercase; }
 
 /* Mercado Livre: blocos por produto, com anúncios arrastáveis entre blocos */
 /* subabas Anúncios/Vendas: mesmo estilo neutro (sem cara de botão/pílula) das abas da Calculadora */
@@ -42758,19 +42764,6 @@ body.theme-dark #gso-calc .gc-ml-collapse:hover, body.theme-dark #gso-calc .gc-m
 #gso-calc .gc-ml-mini-head b{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:150px; }
 #gso-calc .gc-ml-mini-foot{ margin-top:4px; font-size:10.5px; color:var(--gcmut); }
 
-/* Formulação: resumo de custo por embalagem, expandível, dentro do próprio card do produto */
-#gso-calc .gc-custo-details{ margin-top:10px; padding-top:10px; border-top:1px dashed var(--gcln); }
-#gso-calc .gc-custo-details summary{ cursor:pointer; font-weight:600; font-size:11.5px; color:var(--gcmut); list-style:none; }
-#gso-calc .gc-custo-details summary::-webkit-details-marker{ display:none; }
-#gso-calc .gc-custo-details summary::before{ content:"+ "; }
-#gso-calc .gc-custo-details[open] summary::before{ content:"− "; }
-#gso-calc .gc-custo-row{ display:flex; flex-wrap:wrap; align-items:baseline; gap:16px; padding:8px 0; border-bottom:1px solid var(--gcln); font-size:12.5px; }
-#gso-calc .gc-custo-row:last-child{ border-bottom:0; }
-#gso-calc .gc-custo-tam{ font-weight:700; min-width:28px; }
-#gso-calc .gc-custo-item{ display:inline-flex; gap:5px; color:var(--gcmut); }
-#gso-calc .gc-custo-item i{ font-style:normal; }
-#gso-calc .gc-custo-item b{ color:var(--gcink); }
-#gso-calc .gc-custo-row .gc-lnk{ margin-left:auto; }
 /* ---------- ESCURO: paleta neutra absoluta para o módulo ---------- */
 body.theme-dark #gso-calc{
   --gcsf:#232323; --gcink:#EDEDED; --gcmut:#B3B3B3; --gcfnt:#8C8C8C;
