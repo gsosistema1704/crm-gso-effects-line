@@ -35244,6 +35244,23 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
   function mpSpan(tipo, chave, val) {
     return '<span data-mp="' + tipo + ':' + chave + '" style="border-bottom:1px dotted var(--gcfnt);cursor:text;font-weight:700;font-variant-numeric:tabular-nums">' + inVal(val) + '</span>';
   }
+  // Cartões da Formulação minimizados (preferência de tela, fica só neste aparelho).
+  function formMinimizados() {
+    try { var l = JSON.parse(localStorage.getItem('gso_formulacao_min') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+  function rotuloMin(min) { return min ? '▾ Abrir detalhes' : '▴ Minimizar'; }
+  function formMarcarMin(cards, min) {
+    var lista = formMinimizados();
+    cards.forEach(function (card) {
+      var btn = card.querySelector('[data-card-min]'); if (!btn) return;
+      var k = card.getAttribute('data-card-k'), i = lista.indexOf(k);
+      if (min && i < 0) lista.push(k);
+      if (!min && i >= 0) lista.splice(i, 1);
+      card.classList.toggle('min', min);
+      btn.textContent = rotuloMin(min);
+    });
+    try { localStorage.setItem('gso_formulacao_min', JSON.stringify(lista)); } catch (e) {}
+  }
   function mpCardHTML() {
     var p = insumos(), m = materiais();
     var bat = params().batelada || BATELADA_L_DEFAULT;
@@ -35373,7 +35390,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
             }).join('') +
           '</div>'
         : '';
-      var porUnid = cl.custoLitro > 0 ? '<div class="gc-ct-litro">Líquido por ' + (pesoSo ? 'kg' : 'litro') + ': <b>' + fmt(round2(cl.custoLitro)) + '</b></div>' : '';
+      var porUnid = cl.custoLitro > 0 ? '<span class="gc-ct-litro">Líquido por ' + (pesoSo ? 'kg' : 'litro') + ': <b>' + fmt(round2(cl.custoLitro)) + '</b></span>' : '';
 
       // Batelada inteira: só matéria-prima e já envasada (garrafas, rótulos e caixas).
       var unBatelada = pesoSo ? 'kg' : 'L';
@@ -35422,13 +35439,15 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
           '</div>';
         }
       }
-      var direita = embalagemHtml + (tabelaHtml ? '<div class="gc-receita-tit">Custo por unidade</div>' + porUnid + tabelaHtml : '');
-      return '<div class="gc-receita-card"><div class="gc-rc-esq">' +
+      var direita = embalagemHtml + (tabelaHtml ? '<div class="gc-ct-cab"><span class="gc-receita-tit">Custo por unidade</span>' + porUnid + '</div>' + tabelaHtml : '');
+      var minimizado = !!direita && formMinimizados().indexOf(k) >= 0;
+      return '<div class="gc-receita-card' + (minimizado ? ' min' : '') + '" data-card-k="' + esc(k) + '"><div class="gc-rc-esq">' +
         '<div class="gc-receita-head"><b>' + esc(nomeDisplay) + '</b>' + totPill + potePill +
         (isExtra ? '<button type="button" class="gc-mat-chip-x" data-receita-produto-del="' + esc(k) + '" title="Remover produto da lista de Formulação">✕</button>' : '') +
+        (direita ? '<button type="button" class="gc-lnk gc-rc-toggle" data-card-min="' + esc(k) + '">' + rotuloMin(minimizado) + '</button>' : '') +
         '</div>' +
-        '<div class="gc-receita-tit">Receita</div>' +
-        '<div class="gc-receita-chips">' + (chips || '<span class="gc-hint" style="padding:0">Nenhuma matéria-prima selecionada ainda.</span>') + addSel + '</div>' +
+        '<div class="gc-rc-rec"><div class="gc-receita-tit">Receita</div>' +
+        '<div class="gc-receita-chips">' + (chips || '<span class="gc-hint" style="padding:0">Nenhuma matéria-prima selecionada ainda.</span>') + addSel + '</div></div>' +
         bateladaHtml +
         '</div>' +
         (direita ? '<div class="gc-rc-dir">' + direita + '</div>' : '') +
@@ -35449,6 +35468,7 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       '</div>' +
       '<div class="gc-blk">' +
         '<h2>Receitas por produto <span>batelada de ' + bat + 'L · clique em um valor para editar</span></h2>' +
+        '<div class="gc-rc-todos"><button type="button" class="gc-lnk" data-card-todos="min">Minimizar todos</button><button type="button" class="gc-lnk" data-card-todos="abrir">Abrir todos</button></div>' +
         '<div class="gc-receita-list">' + cards + '</div>' +
         (addProdutoSel ? '<div style="margin-top:10px">' + addProdutoSel + '</div>' : '') +
         '<div class="gc-hint" style="margin-top:10px">Embalagem de 5 L = garrafa + rótulo + 1/4 da caixa · de 1 L = garrafa + rótulo + 1/6 da caixa.</div>' +
@@ -37138,6 +37158,8 @@ body.theme-dark #gso-calc-dr, body.theme-dark #gso-calc-mbg .mod{
       var szap = t.closest('[data-sim-zap]'); if (szap) { copiarSim(szap.dataset.simZap); return; }
       var sdel = t.closest('[data-sim-del]'); if (sdel) { store.sims = (store.sims || []).filter(function (s) { return s.id !== sdel.dataset.simDel; }); save(); renderPedido(); return; }
       var oc = t.closest('[data-open-custo]'); if (oc) { abrirProduto(oc.dataset.openCusto); return; }
+      var cm = t.closest('[data-card-min]'); if (cm) { var cartao = cm.closest('.gc-receita-card'); formMarcarMin([cartao], !cartao.classList.contains('min')); return; }
+      var ct = t.closest('[data-card-todos]'); if (ct) { formMarcarMin($all('#gc-formulacao .gc-receita-card'), ct.dataset.cardTodos === 'min'); return; }
       var det = t.closest('[data-prod-det]'); if (det) {
         var detPreco = det.dataset.prodPreco;
         abrirProduto(det.dataset.prodDet, { k: det.dataset.prodK || null, preco: (detPreco != null && detPreco !== '') ? num(detPreco) : null });
@@ -42552,9 +42574,9 @@ body.theme-dark #gso-calc .gc-tabs button.on, body.theme-dark #gso-calc .gc-ml-s
 /* Receitas por produto: um bloco leve por produto, para separar visualmente sem empilhar caixas */
 #gso-calc .gc-receita-list{ display:flex; flex-direction:column; gap:10px; }
 #gso-calc .gc-receita-card{ display:flex; flex-wrap:wrap; align-items:flex-start; gap:14px 18px; border:1px solid var(--gcln); border-radius:12px; padding:14px 16px; background:var(--gcbg); }
-#gso-calc .gc-rc-esq{ flex:1 1 300px; max-width:430px; min-width:0; }
-#gso-calc .gc-rc-dir{ flex:1.4 1 320px; min-width:0; border:1px solid var(--gcln); border-radius:10px; padding:10px 14px; background:var(--gcsf); }
-#gso-calc .gc-rc-dir > .gc-receita-tit:first-child{ margin-top:0; }
+#gso-calc .gc-rc-esq{ flex:1 1 260px; max-width:330px; min-width:0; }
+#gso-calc .gc-rc-dir{ flex:1.8 1 340px; min-width:0; border:1px solid var(--gcln); border-radius:10px; padding:10px 14px; background:var(--gcsf); }
+#gso-calc .gc-rc-dir > .gc-receita-tit:first-child, #gso-calc .gc-rc-dir > .gc-ct-cab:first-child{ margin-top:0; }
 #gso-calc .gc-receita-head{ display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-start; gap:8px; margin-bottom:10px; font-size:13.5px; }
 #gso-calc .gc-receita-chips{ display:flex; flex-wrap:wrap; column-gap:20px; row-gap:7px; align-items:baseline; }
 
@@ -42568,12 +42590,21 @@ body.theme-dark #gso-calc .gc-tabs button.on, body.theme-dark #gso-calc .gc-ml-s
 #gso-calc .gc-mat-add{ font-size:12px !important; padding:0 0 1px !important; min-height:0 !important; border:0 !important; border-bottom:1px dotted var(--gcln2) !important; border-radius:0 !important; background:none !important; box-shadow:none !important; color:var(--gcmut) !important; font-family:inherit; }
 #gso-calc .gc-receita-tit{ margin:14px 0 6px; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--gcfnt); }
 #gso-calc .gc-receita-head + .gc-receita-tit{ margin-top:0; }
-#gso-calc .gc-bat{ display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:8px; margin-top:14px; }
-#gso-calc .gc-bat-box{ min-width:0; border:1px solid var(--gcln); border-radius:9px; padding:6px 10px; background:var(--gcsf); }
+#gso-calc .gc-bat{ display:flex; flex-direction:column; gap:9px; margin-top:22px; }
+#gso-calc .gc-bat-box{ display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:10px; align-items:center; min-width:0; border:1px solid var(--gcln); border-radius:9px; padding:8px 12px; background:var(--gcsf); }
 #gso-calc .gc-bat-box.full{ background:var(--gcblbg); border-color:transparent; }
-#gso-calc .gc-bat-box span{ display:block; font-size:10.5px; font-weight:600; color:var(--gcmut); }
-#gso-calc .gc-bat-box b{ display:block; font-size:15.5px; font-weight:800; color:var(--gcink); font-variant-numeric:tabular-nums; }
-#gso-calc .gc-bat-box small{ display:block; font-size:10px; color:var(--gcmut); }
+#gso-calc .gc-bat-box span{ grid-column:1; white-space:nowrap; font-size:11.5px; font-weight:600; color:var(--gcmut); }
+#gso-calc .gc-bat-box small{ grid-column:1; font-size:10px; color:var(--gcmut); }
+#gso-calc .gc-bat-box b{ grid-column:2; grid-row:1 / span 2; font-size:16px; font-weight:800; color:var(--gcink); font-variant-numeric:tabular-nums; white-space:nowrap; }
+#gso-calc .gc-rc-toggle{ margin-left:auto; font-size:11.5px !important; }
+#gso-calc .gc-rc-todos{ display:flex; justify-content:flex-end; gap:16px; margin:-4px 0 10px; }
+/* cartão minimizado: some o bloco branco e a receita fica ao lado dos totais */
+#gso-calc .gc-receita-card.min .gc-rc-dir{ display:none; }
+#gso-calc .gc-receita-card.min .gc-rc-esq{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 20px; flex:1 1 100%; max-width:none; }
+#gso-calc .gc-receita-card.min .gc-receita-head{ flex:1 1 100%; margin-bottom:0; }
+#gso-calc .gc-receita-card.min .gc-rc-rec{ flex:0 1 300px; min-width:0; }
+#gso-calc .gc-receita-card.min .gc-bat{ flex:1 1 260px; flex-direction:row; flex-wrap:wrap; margin-top:0; }
+#gso-calc .gc-receita-card.min .gc-bat-box{ flex:1 1 200px; }
 #gso-calc .gc-emb-r{ display:grid; gap:6px; align-items:baseline; padding:4px 0; border-bottom:1px solid var(--gcln); font-size:12px; font-variant-numeric:tabular-nums; }
 #gso-calc .gc-emb-r:last-child{ border-bottom:0; }
 #gso-calc .gc-emb-r > span{ text-align:right; }
@@ -42581,7 +42612,9 @@ body.theme-dark #gso-calc .gc-tabs button.on, body.theme-dark #gso-calc .gc-ml-s
 #gso-calc .gc-emb-r.h > span{ font-size:10px; font-weight:700; color:var(--gcfnt); text-transform:uppercase; }
 #gso-calc .gc-emb-r.t > span:first-child{ font-weight:700; color:var(--gcink); }
 #gso-calc .gc-emb-r small{ font-size:10px; color:var(--gcfnt); white-space:nowrap; }
-#gso-calc .gc-ct-litro{ font-size:11.5px; color:var(--gcmut); margin-bottom:4px; }
+#gso-calc .gc-ct-cab{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin:18px 0 6px; }
+#gso-calc .gc-ct-cab .gc-receita-tit{ margin:0; }
+#gso-calc .gc-ct-litro{ font-size:11.5px; color:var(--gcmut); }
 #gso-calc .gc-ct-litro b{ color:var(--gcink); }
 #gso-calc .gc-ct-r{ display:grid; grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,1.1fr)) 44px; gap:6px; align-items:center; padding:5px 0; border-bottom:1px solid var(--gcln); font-size:12px; font-variant-numeric:tabular-nums; }
 #gso-calc .gc-ct-r:last-child{ border-bottom:0; }
