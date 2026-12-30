@@ -32934,7 +32934,7 @@ function intelUserSalesCardHtml(embutido) {
   const mostrarData = per[0] !== 'hoje';
   const tabela = ordenadas.length ? `<div class="us-tabela-wrap"><table class="intel-table stack-table"><thead><tr><th>Nº</th>${mostrarData ? '<th>Data</th>' : ''}<th>Cliente</th><th>Produto</th><th>Vendedor</th></tr></thead><tbody>${ordenadas.slice(0, LIMITE).map(v => `<tr><td class="stack-title">${escapeHtml(String(v.numeroVenda || '—'))}</td>${mostrarData ? `<td class="intel-muted" data-label="Data">${fmtDate(v.data)}</td>` : ''}<td data-label="Cliente">${escapeHtml(v.cliente || '—')}</td><td class="intel-muted" data-label="Produto">${escapeHtml(v.produto || '—')}</td><td class="intel-muted" data-label="Vendedor">${escapeHtml(v.vendedor || '—')}</td></tr>`).join('')}</tbody></table></div>${ordenadas.length > LIMITE ? `<div class="us-mais">Mostrando as ${LIMITE} mais recentes de ${ordenadas.length} vendas.</div>` : ''}` : `<div class="us-vazio" style="margin-top:12px;">Nenhuma venda registrada ${per[0] === 'hoje' ? 'hoje ainda' : 'neste período'}.</div>`;
   const topP = rp[0], topV = rv[0];
-  return `<div class="${embutido ? 'us-card us-emb' : 'card dash-exec-card us-card bloco-hoje'}"${embutido ? '' : ' style="margin-bottom:16px;"'}>
+  return `<div class="${embutido ? 'us-card us-emb' : 'card dash-exec-card us-card'}"${embutido ? '' : ' style="margin-bottom:16px;"'}>
     <div class="us-topo">
       ${embutido ? `<div class="us-titulo-emb">Análise · ${per[2].toLowerCase()}</div>` : `<div>
         <span class="dash-eyebrow">${per[0] === 'hoje' ? 'Hoje' : per[1]}</span>
@@ -33058,7 +33058,7 @@ function intelRenderOverview() {
 
   pane.innerHTML = `
     <div id="dash-lembretes"></div>
-    ${!ehAdmin ? intelUserSalesCardHtml() : `<div class="card dash-exec-card dash-sales-card bloco-hoje" style="margin-bottom:16px;">
+    ${!ehAdmin ? intelUserSalesCardHtml() : `<div class="card dash-exec-card dash-sales-card" style="margin-bottom:16px;">
       <div class="dash-card-head">
         <div>
           <span class="dash-eyebrow">Hoje</span>
@@ -33076,14 +33076,14 @@ function intelRenderOverview() {
       ${ehAdmin && intelAnaliseAberta ? intelUserSalesCardHtml(true) : ''}
       ${ehAdmin ? '' : (vendasHojeTodas.length ? `<div style="margin-top:14px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Nº</th><th>Cliente</th><th>Produto</th><th>Vendedor</th></tr></thead><tbody>${vendasHojeTodas.slice().sort((a, b) => (Number(b.numeroVenda) || 0) - (Number(a.numeroVenda) || 0)).map(v => `<tr><td class="stack-title">${escapeHtml(String(v.numeroVenda || '—'))}</td><td data-label="Cliente">${escapeHtml(v.cliente || '—')}</td><td class="intel-muted" data-label="Produto">${escapeHtml(v.produto || '—')}</td><td class="intel-muted" data-label="Vendedor">${escapeHtml(v.vendedor || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="intel-empty" style="margin-top:12px;">Nenhuma venda registrada hoje ainda.</div>')}
     </div>`}
-    <div class="card bloco-anotadas" style="margin-bottom:16px;">
+    <div class="card" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div><div class="card-title">Vendas anotadas</div><div class="card-sub">O valor só entra no faturamento nos meses em que cada pagamento for registrado. Fica na lista até quitar o valor todo.</div></div>
         ${anotadoVendas.length ? `<span class="pill pill-amber">${anotadoVendas.length} pendente${anotadoVendas.length === 1 ? '' : 's'}</span>` : ''}
       </div>
       ${anotadoVendas.length ? `<div style="margin-top:12px;overflow-x:auto;"><table class="intel-table stack-table"><thead><tr><th>Data</th><th>Cliente</th><th class="num">Valor total</th><th class="num">Pago</th><th class="num">Saldo devedor</th><th style="width:1%;white-space:nowrap">Ação</th></tr></thead><tbody>${anotadoRowsHtml}</tbody></table></div>` : `<div class="intel-empty">Nenhuma venda anotada pendente.</div>`}
     </div>
-    ${!ehAdmin ? '' : `<div class="card data-card bloco-boletos" style="margin-bottom:16px;">
+    ${!ehAdmin ? '' : `<div class="card data-card" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div><div class="card-title">Boletos em aberto</div><div class="card-sub">Lembrete dos boletos atrasados e a vencer, ainda não pagos. Para marcar como pago ou incluir multa e juros, abra a venda.</div></div>
         <div style="display:flex;align-items:center;gap:8px;">
@@ -44211,30 +44211,32 @@ body:not(.theme-dark) .btn:not(.btn-primary):not(.btn-green):not(.btn-danger):ho
 /* ---------- blocos principais: faixa de cor no topo (mesma ideia do Fechamento do mês) ---------- */
 body:not(#_) :is(.card, .metric, .table-card, .stat-card, .industrial-card, .report-kpi, .intel-kpi, .chart-card, .config-card, .saude-card, .profile-card,
   .catalog-summary-card, .catalog-table-card, .catalog-box-card, .dash-sales-card, .dash-exec-card, .intel-actcard, .intel-segcard, .cmp-card, .insumo-categoria-card) {
-  border:1px solid #C9CDD4!important; border-top:4px solid var(--bloco, #7E5BC9)!important; box-shadow:var(--gso-shadow)!important; }
+  border:1px solid #C9CDD4!important; border-top:4px solid var(--bloco, #4C3489)!important; box-shadow:var(--gso-shadow)!important; }
 body:not(#_) :is(.card, .table-card, .industrial-card, .chart-card, .dash-sales-card, .dash-exec-card) :is(.card, .metric, .table-card, .stat-card, .industrial-card, .report-kpi, .intel-kpi, .chart-card, .intel-actcard, .intel-segcard) {
   border-top:1px solid #C9CDD4!important; box-shadow:none!important; }
 body:not(#_) :is(.boleto-card, .nf-card, .trans-card, .message-card, .prec-history-card, .hist-order-card, .gc-bat-box, .filter-panel) { border-color:#C9CDD4!important; }
 body.theme-dark:not(#_) :is(.card, .metric, .table-card, .stat-card, .industrial-card, .report-kpi, .intel-kpi, .chart-card, .config-card, .saude-card, .profile-card,
   .catalog-summary-card, .catalog-table-card, .catalog-box-card, .dash-sales-card, .dash-exec-card, .intel-actcard, .intel-segcard, .cmp-card, .insumo-categoria-card) {
-  border-color:rgba(255,255,255,.18)!important; border-top-color:var(--bloco, #7E5BC9)!important; }
+  border-color:rgba(255,255,255,.18)!important; border-top-color:var(--bloco, #4C3489)!important; }
 body.theme-dark:not(#_) :is(.boleto-card, .nf-card, .trans-card, .message-card, .prec-history-card, .hist-order-card, .gc-bat-box, .filter-panel) { border-color:rgba(255,255,255,.18)!important; }
 body:not(#_) :is(.intel-kpi, .report-kpi, .btn-primary):hover { transform:none!important; }
 
 /* cor de cada área: verde = vendas/entradas, laranja = compras e custos, azul = cadastros, roxo = resumos, turquesa = sistema */
-#view-vendas, #view-lojista, #view-nova, #view-mercadolivre { --bloco:#2F9A5A; }
-#view-clientes, #view-produtos, #view-recados, #view-notas, #view-perfil { --bloco:#3D6FD1; }
-#view-cotacoes, #view-laboratorio, #view-insumos, #view-compras, #view-estoque, #view-boletos { --bloco:#E47F3A; }
-#view-config, #view-saude { --bloco:#2C8CA6; }
-#view-inteligencia, #view-financeiro, #view-calculadora { --bloco:#7E5BC9; }
-body:not(#_):not(#__) #fin-aba-fechamento :is(.fx-res, .fd-res, .fx-lateral > .fx-card) { --bloco:#7E5BC9; }
-body:not(#_):not(#__) #fin-aba-fechamento :is(#fin-rapido, .fd-desp) { --bloco:#E47F3A; }
-body:not(#_):not(#__) #fin-aba-fechamento :is(.fd-rec, .fx-lateral > .fx-ml) { --bloco:#2F9A5A; }
-body:not(#_):not(#__) #fin-aba-fechamento #fin-vendas-auto { --bloco:#3D6FD1; }
+#view-vendas, #view-lojista, #view-nova, #view-mercadolivre { --bloco:#1E6B3E; }
+#view-clientes, #view-produtos, #view-recados, #view-notas, #view-perfil { --bloco:#254A92; }
+#view-cotacoes, #view-laboratorio, #view-insumos, #view-compras, #view-estoque, #view-boletos { --bloco:#A4521C; }
+#view-config, #view-saude { --bloco:#1A5C6E; }
+#view-inteligencia, #view-financeiro, #view-calculadora { --bloco:#4C3489; }
+body:not(#_):not(#__) #fin-aba-fechamento :is(.fx-res, .fd-res, .fx-lateral > .fx-card) { --bloco:#4C3489; }
+body:not(#_):not(#__) #fin-aba-fechamento :is(#fin-rapido, .fd-desp) { --bloco:#A4521C; }
+body:not(#_):not(#__) #fin-aba-fechamento :is(.fd-rec, .fx-lateral > .fx-ml) { --bloco:#1E6B3E; }
+body:not(#_):not(#__) #fin-aba-fechamento #fin-vendas-auto { --bloco:#254A92; }
 
-#view-inteligencia .bloco-hoje { --bloco:#2F9A5A; }
-#view-inteligencia .bloco-anotadas { --bloco:#E0B12F; }
-#view-inteligencia .bloco-boletos { --bloco:#D14B47; }
+/* Visão geral, Recados e Produtos: sem cor no topo */
+body:not(#_):not(#__) :is(#view-inteligencia, #view-recados, #view-produtos) :is(.card, .metric, .table-card, .stat-card, .industrial-card, .report-kpi, .intel-kpi, .chart-card,
+  .catalog-summary-card, .catalog-table-card, .catalog-box-card, .dash-sales-card, .dash-exec-card, .intel-actcard, .intel-segcard) { border-top:1px solid #C9CDD4!important; }
+body.theme-dark:not(#_):not(#__) :is(#view-inteligencia, #view-recados, #view-produtos) :is(.card, .metric, .table-card, .stat-card, .industrial-card, .report-kpi, .intel-kpi, .chart-card,
+  .catalog-summary-card, .catalog-table-card, .catalog-box-card, .dash-sales-card, .dash-exec-card, .intel-actcard, .intel-segcard) { border-top-color:rgba(255,255,255,.18)!important; }
 
 /* ---------- tabelas, menu e abas ---------- */
 body .app thead th, body .modal thead th { text-transform:uppercase; letter-spacing:.06em!important; font-size:11px!important; font-weight:700!important; }
